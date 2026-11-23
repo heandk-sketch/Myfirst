@@ -12,8 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Lets several plugins be installable as separate apps without their manifests clashing.
  *
- * Each page outputs at most one manifest and one service worker: the one of the app whose
- * shortcode is on the page. Hooks of other PWA plugins are removed on that page.
+ * Each page outputs at most one manifest and one service worker: the app whose
+ * shortcode is on the page, or the app selected in the shared launcher.
  */
 class PC_Plugin_Controller_Pwa {
 
@@ -119,15 +119,26 @@ class PC_Plugin_Controller_Pwa {
 	}
 
 	/**
-	 * Finds the registered app whose shortcode is on a published, unprotected page.
+	 * Finds the registered app on a published, unprotected page.
 	 *
 	 * @param int $post_id Post ID.
+	 * @param string $slug App selected in the shared launcher, if any.
 	 * @return array{app: array<string, string>, post: WP_Post}|null
 	 */
-	private function find_app_for_post( int $post_id ): ?array {
+	private function find_app_for_post( int $post_id, string $slug = '' ): ?array {
 		$post = $post_id > 0 ? get_post( $post_id ) : null;
 		if ( ! $post instanceof WP_Post || 'publish' !== $post->post_status || '' !== $post->post_password ) {
 			return null;
+		}
+
+		if ( has_shortcode( $post->post_content, 'plugin_controller_apps' ) && '' !== $slug ) {
+			if ( ! isset( self::$apps[ $slug ] ) ) {
+				return null;
+			}
+			return array(
+				'app'  => self::$apps[ $slug ],
+				'post' => $post,
+			);
 		}
 
 		foreach ( self::$apps as $app ) {
@@ -151,7 +162,9 @@ class PC_Plugin_Controller_Pwa {
 		if ( ! is_singular() || ! $post instanceof WP_Post ) {
 			return null;
 		}
-		return $this->find_app_for_post( $post->ID );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Public app selection.
+		$slug = isset( $_GET['pc_app'] ) && is_string( $_GET['pc_app'] ) ? sanitize_key( wp_unslash( $_GET['pc_app'] ) ) : '';
+		return $this->find_app_for_post( $post->ID, $slug );
 	}
 
 	/**
@@ -241,7 +254,7 @@ class PC_Plugin_Controller_Pwa {
 		$post_id = isset( $_GET['pc_page'] ) ? absint( wp_unslash( $_GET['pc_page'] ) ) : 0;
 		// phpcs:enable
 
-		$found = $this->find_app_for_post( $post_id );
+		$found = $this->find_app_for_post( $post_id, $slug );
 		if ( null === $found || $found['app']['slug'] !== $slug ) {
 			status_header( 404 );
 			exit;
@@ -266,6 +279,9 @@ class PC_Plugin_Controller_Pwa {
 		if ( ! is_string( $start_url ) || '' === $start_url ) {
 			status_header( 404 );
 			exit;
+		}
+		if ( has_shortcode( $post->post_content, 'plugin_controller_apps' ) ) {
+			$start_url = add_query_arg( 'pc_app', $app['slug'], $start_url );
 		}
 
 		$icons = array();

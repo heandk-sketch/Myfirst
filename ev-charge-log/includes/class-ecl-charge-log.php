@@ -107,7 +107,8 @@ class ECL_Charge_Log {
 			array(
 				'192' => ECL_PLUGIN_URL . 'assets/images/icon-192.png',
 				'512' => ECL_PLUGIN_URL . 'assets/images/icon-512.png',
-			)
+			),
+			ECL_PLUGIN_FILE
 		);
 		pc_register_admin_page(
 			array(

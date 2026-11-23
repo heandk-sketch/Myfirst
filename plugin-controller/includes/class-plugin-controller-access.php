@@ -31,9 +31,48 @@ class PC_Plugin_Controller_Access {
 	/**
 	 * Frontend plugins that can be assigned to local users.
 	 *
-	 * @var array<string, array{title: string, shortcode: string, icon_192: string, icon_512: string}>
+	 * @var array<string, array{title: string, shortcode: string, icon_192: string, icon_512: string, plugin_file: string}>
 	 */
 	private static array $plugins = array();
+
+	/** @var array<string, array{callback: callable, icon: string, label: string}> */
+	private static array $menus = array();
+
+	/** @var string */
+	private static string $rendering_app = '';
+
+	/**
+	 * Registers the menu configuration for a launcher app.
+	 *
+	 * @param string   $slug     Registered app key.
+	 * @param callable $callback Returns the app's menu links.
+	 * @param string   $icon     Menu toggle symbol.
+	 * @param string   $label    Accessible menu name.
+	 * @return bool
+	 */
+	public static function register_app_menu( string $slug, callable $callback, string $icon, string $label ): bool {
+		$slug = sanitize_key( $slug );
+		if ( ! isset( self::$plugins[ $slug ] ) || '' === trim( $icon ) ) {
+			_doing_it_wrong( __METHOD__, esc_html__( 'Menuen kræver en registreret app og et ikon.', 'plugin-controller' ), PC_PLUGIN_VERSION );
+			return false;
+		}
+		self::$menus[ $slug ] = array(
+			'callback' => $callback,
+			'icon'     => $icon,
+			'label'    => $label,
+		);
+		return true;
+	}
+
+	/**
+	 * Checks whether a shortcode is being rendered by the app launcher.
+	 *
+	 * @param string $slug Registered app key.
+	 * @return bool
+	 */
+	public static function is_rendering_app( string $slug ): bool {
+		return '' !== self::$rendering_app && self::$rendering_app === sanitize_key( $slug );
+	}
 
 	/**
 	 * Registers a plugin so local users can be granted access to it.
@@ -42,9 +81,10 @@ class PC_Plugin_Controller_Access {
 	 * @param string               $title     Name shown in the admin and launcher.
 	 * @param string               $shortcode Shortcode rendered by the launcher.
 	 * @param array<string, string> $icons     Optional icon URLs with 192 and 512 keys.
+	 * @param string               $plugin_file Main plugin file for the about view.
 	 * @return bool Whether the plugin was registered.
 	 */
-	public static function register_plugin( string $slug, string $title, string $shortcode = '', array $icons = array() ): bool {
+	public static function register_plugin( string $slug, string $title, string $shortcode = '', array $icons = array(), string $plugin_file = '' ): bool {
 		$slug      = sanitize_key( $slug );
 		$shortcode = sanitize_key( $shortcode );
 		if ( '' === $slug || '' === trim( $title ) ) {
@@ -56,6 +96,7 @@ class PC_Plugin_Controller_Access {
 			'shortcode' => $shortcode,
 			'icon_192'  => isset( $icons['192'] ) ? esc_url_raw( $icons['192'] ) : '',
 			'icon_512'  => isset( $icons['512'] ) ? esc_url_raw( $icons['512'] ) : '',
+			'plugin_file' => $plugin_file,
 		);
 		return true;
 	}
@@ -179,8 +220,43 @@ class PC_Plugin_Controller_Access {
 			return '<p>' . esc_html__( 'Denne app kan ikke åbnes fra launcheren endnu.', 'plugin-controller' ) . '</p>';
 		}
 
-		$back_url = remove_query_arg( 'pc_app' );
-		return '<div class="pc-app-shell pc-app-shell--selected"><p class="pc-app-back"><a href="' . esc_url( $back_url ) . '">← ' . esc_html__( 'Tilbage til dine apps', 'plugin-controller' ) . '</a></p>' . do_shortcode( '[' . $plugin['shortcode'] . ']' ) . '</div>';
+		$menu  = self::$menus[ $slug ] ?? null;
+		$links = $menu ? call_user_func( $menu['callback'] ) : array();
+		if ( ! is_array( $links ) ) {
+			_doing_it_wrong( __METHOD__, esc_html__( 'Appens menufunktion skal returnere en liste med links.', 'plugin-controller' ), PC_PLUGIN_VERSION );
+			$links = array();
+		}
+		$about_link = array(
+			'label' => __( 'Om appen', 'plugin-controller' ),
+			'url'   => add_query_arg( 'pc_app_view', 'about' ),
+		);
+		$links[] = $about_link;
+		$links[] = array(
+			'label'        => __( 'Tilbage til dine apps', 'plugin-controller' ),
+			'url'          => remove_query_arg( 'pc_app' ),
+			'browser_only' => true,
+		);
+		$menu_html = pc_render_app_menu( $links, $menu ? $menu['icon'] : '☰', $menu ? $menu['label'] : '' );
+		if ( '' === $menu_html ) {
+			$menu_html = pc_render_app_menu( array( $about_link, end( $links ) ) );
+		}
+
+		$view = isset( $_GET['pc_app_view'] ) && is_string( $_GET['pc_app_view'] )
+			? sanitize_key( wp_unslash( $_GET['pc_app_view'] ) )
+			: '';
+		if ( 'about' === $view ) {
+			$content = pc_render_app_about( $plugin['plugin_file'], $plugin['title'], remove_query_arg( 'pc_app_view' ) );
+		} else {
+			$previous_app = self::$rendering_app;
+			self::$rendering_app = $slug;
+			try {
+				$content = do_shortcode( '[' . $plugin['shortcode'] . ']' );
+			} finally {
+				self::$rendering_app = $previous_app;
+			}
+		}
+
+		return '<div class="pc-app-shell pc-app-shell--selected"><div class="pc-app-shell__menu pc-app-shell__menu--' . esc_attr( $slug ) . '">' . $menu_html . '</div>' . $content . '</div>';
 	}
 
 	/**

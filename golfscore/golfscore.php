@@ -23,7 +23,8 @@ function golfscore_register_controller(): void {
             array(
                 '192' => plugin_dir_url( __FILE__ ) . 'assets/icons/golfscore-icon-192.png',
                 '512' => plugin_dir_url( __FILE__ ) . 'assets/icons/golfscore-icon-512.png',
-            )
+            ),
+            __FILE__
         );
     }
 

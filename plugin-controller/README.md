@@ -75,6 +75,50 @@ Opret én WordPress-side med shortcode `[plugin_controller_apps]`. Den lokale
 bruger får vist links til de registrerede plugins, som brugeren har adgang til.
 Når et link åbnes, viser Plugin Controller pluginets registrerede shortcode på
 samme side. Der skal derfor ikke oprettes en ny WordPress-side for hvert plugin.
+Alle valgte apps har en menuknap øverst til højre. Menupunktet **Tilbage til
+dine apps** vises i browseren, men skjules i installeret standalone-visning.
+**Om appen** vises i begge tilfælde og viser navn, version, udvikler og
+beskrivelse for appen og Plugin Controller uden en separat WordPress-side.
+
+### Appmenu
+
+Et registreret plugin kan tilføje sine egne links og vælge et andet ikon og
+menunavn. Menufunktionen kaldes for hver visning og skal returnere links med
+`label` og `url`. Uden en registrering bruges standardikonet `☰`.
+
+```php
+pc_register_app_menu(
+	'my-plugin',
+	static function (): array {
+		return array(
+			array( 'label' => __( 'Hjælp', 'my-plugin' ), 'url' => home_url( '/hjaelp/' ) ),
+		);
+	},
+	'☰',
+	__( 'Appmenu', 'my-plugin' )
+);
+```
+
+Registrér menuen efter `pc_register_access_plugin()`. Plugin Controller tilføjer
+selv linket til app-launcheren. Menuen virker uden JavaScript. På en separat
+side, der bruger pluginets shortcode uden launcheren, kan pluginet bruge
+`pc_render_app_menu()` direkte:
+
+```php
+echo pc_render_app_menu(
+	array(
+		array( 'label' => __( 'Indstillinger', 'my-plugin' ), 'url' => $settings_url ),
+		array( 'label' => __( 'Hjælp', 'my-plugin' ), 'url' => $help_url ),
+	),
+	'☰',
+	__( 'Appmenu', 'my-plugin' )
+);
+```
+
+Pluginet placerer menuen i sit eget layout og kan tilpasse udseendet med
+CSS-klasserne `pc-app-menu__toggle` og `pc-app-menu__links`. Menuen styrer ikke
+adgangen til siderne; de enkelte plugins skal fortsat håndhæve deres egen
+adgangskontrol.
 
 Et frontend-plugin registrerer sig sådan:
 
@@ -86,13 +130,17 @@ pc_register_access_plugin(
 	array(
 		'192' => MY_PLUGIN_URL . 'assets/icon-192.png',
 		'512' => MY_PLUGIN_URL . 'assets/icon-512.png',
-	)
+	),
+	MY_PLUGIN_FILE
 );
 ```
 
 Shortcoden skal være registreret med `add_shortcode()`. Pluginets egen
 adgangskontrol bør stadig være aktiv, så pluginet også er beskyttet, hvis det
 senere indsættes direkte på en anden side.
+Det valgfrie femte argument er stien til pluginets hovedfil, så oplysningerne
+til **Om appen** læses fra WordPress-pluginheaderen. Uden den vises appens navn
+og en besked om, at de øvrige oplysninger ikke er tilgængelige.
 
 Ikonerne er valgfrie. Hvis de angives, bruger app-launcheren dem også som
 præsentationsbilleder på hjemmesiden. De samme filer kan derfor bruges til
@@ -118,4 +166,4 @@ pc_register_pwa(
 );
 ```
 
-Hver side udskriver kun ét manifest og én service worker: den for den app, hvis shortcode ligger på siden. Andre PWA-plugins' hooks fjernes på siden (filteret `pc_pwa_conflicting_hooks` styrer listen; GolfScore er med som standard). Det forhindrer, at en app åbner en anden.
+Hver side udskriver kun ét manifest og én service worker: den for den app, hvis shortcode ligger på siden, eller den valgte app på en side med `[plugin_controller_apps]`. Et manifest fra launcheren starter den valgte app direkte, også efter installation. Andre PWA-plugins' hooks fjernes på siden (filteret `pc_pwa_conflicting_hooks` styrer listen; GolfScore er med som standard).
