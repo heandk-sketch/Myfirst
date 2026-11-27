@@ -18,6 +18,13 @@ active, sign in through its app launcher as a local user with GolfScore access
 before running the suite. If the prerequisite is missing, the page displays
 an error and preserves the previous results.
 
+The Julekalender Quiz suite is available when the quiz and Plugin Controller
+are active. Sign in through the app launcher as a local user with quiz access
+before running it. It checks consent, introduction, answer validation,
+scoring and standings using in-memory quiz data; saved settings, consent and
+results are not changed. Browser interaction and PWA installation are not
+covered.
+
 ## Registering additional suites
 
 Plugins or test adapters can call `pct_register_test_suite()` after plugins

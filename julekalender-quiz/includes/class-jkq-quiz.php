@@ -51,7 +51,7 @@ class JKQ_Quiz {
 			'jkq-quiz',
 			plugins_url( '../assets/css/julekalender-quiz.css', __FILE__ ),
 			array(),
-			'1.0.3'
+			'1.0.6'
 		);
 		wp_register_script(
 			'jkq-quiz',
@@ -467,9 +467,11 @@ class JKQ_Quiz {
 					<span class="jkq-door__label"><?php esc_html_e( 'Åbn dagens låge', 'julekalender-quiz' ); ?></span>
 					<span class="jkq-door__handle" aria-hidden="true"></span>
 				</button>
+				<div class="jkq-question-panel">
+					<h2 id="jkq-title" tabindex="-1"><?php echo esc_html( $question['question'] ); ?></h2>
+				</div>
 			</div>
-			<div class="jkq-question-panel">
-				<h2 id="jkq-title" tabindex="-1"><?php echo esc_html( $question['question'] ); ?></h2>
+			<div class="jkq-answer-panel">
 				<?php if ( 'correct' === $result ) : ?>
 					<p class="jkq-result jkq-result--correct" role="status"><?php esc_html_e( 'Rigtigt! Du svarede korrekt. Glædelig jul!', 'julekalender-quiz' ); ?></p>
 				<?php elseif ( 'wrong' === $result ) : ?>

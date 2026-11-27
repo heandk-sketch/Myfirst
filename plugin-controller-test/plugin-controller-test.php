@@ -55,3 +55,30 @@ function pct_bootstrap_plugin(): void {
 	);
 }
 add_action( 'plugins_loaded', 'pct_bootstrap_plugin', 20 );
+
+function pct_register_julekalender_suite(): void {
+	if ( ! class_exists( 'JKQ_Quiz' ) || ! shortcode_exists( 'julekalender_quiz' ) ) {
+		return;
+	}
+
+	require_once plugin_dir_path( __FILE__ ) . 'includes/julekalender-tests.php';
+	pct_register_test_suite(
+		array(
+			'slug'        => 'julekalender-quiz',
+			'title'       => __( 'Julekalender Quiz', 'plugin-controller-test' ),
+			'description' => __( 'Runs isolated functional checks without changing saved quiz data. Sign in through the app launcher with Julekalender Quiz access first. Browser interaction and PWA installation are not tested.', 'plugin-controller-test' ),
+			'callback'    => 'pct_julekalender_run_tests',
+			'tests'       => array(
+				'Check shortcode and hooks',
+				'Consent and introduction',
+				'Reject invalid answers',
+				'Save correct answer',
+				'Prevent duplicate answer',
+				'Save wrong answer',
+				'Display test standings',
+				'Keep real results separate',
+			),
+		)
+	);
+}
+add_action( 'plugins_loaded', 'pct_register_julekalender_suite', 30 );
