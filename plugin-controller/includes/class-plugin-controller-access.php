@@ -164,6 +164,8 @@ class PC_Plugin_Controller_Access {
 			return '<div class="pc-app-shell"><p class="pc-app-empty">' . esc_html__( 'Du har ingen tilgængelige apps endnu.', 'plugin-controller' ) . '</p></div>';
 		}
 
+		$launcher_url = remove_query_arg( array( 'pc_app', 'pc_app_view' ) );
+
 		ob_start();
 		?>
 		<section class="pc-app-shell pc-app-launcher" aria-labelledby="pc-app-launcher-title">
@@ -175,7 +177,7 @@ class PC_Plugin_Controller_Access {
 			<ul class="pc-app-grid">
 				<?php foreach ( $available_plugins as $slug => $plugin ) : ?>
 					<li>
-						<a class="pc-app-card" href="<?php echo esc_url( add_query_arg( 'pc_app', $slug ) ); ?>">
+						<a class="pc-app-card" href="<?php echo esc_url( add_query_arg( 'pc_app', $slug, $launcher_url ) ); ?>">
 							<?php if ( '' !== $plugin['icon_192'] ) : ?>
 								<span class="pc-app-card__icon">
 									<img
@@ -226,24 +228,30 @@ class PC_Plugin_Controller_Access {
 			_doing_it_wrong( __METHOD__, esc_html__( 'Appens menufunktion skal returnere en liste med links.', 'plugin-controller' ), PC_PLUGIN_VERSION );
 			$links = array();
 		}
+		$view = isset( $_GET['pc_app_view'] ) && is_string( $_GET['pc_app_view'] )
+			? sanitize_key( wp_unslash( $_GET['pc_app_view'] ) )
+			: '';
 		$about_link = array(
 			'label' => __( 'Om appen', 'plugin-controller' ),
 			'url'   => add_query_arg( 'pc_app_view', 'about' ),
 		);
-		$links[] = $about_link;
-		$links[] = array(
+		$back_to_apps_link = array(
 			'label'        => __( 'Tilbage til dine apps', 'plugin-controller' ),
-			'url'          => remove_query_arg( 'pc_app' ),
+			'url'          => remove_query_arg( array( 'pc_app', 'pc_app_view' ) ),
 			'browser_only' => true,
 		);
+		$default_links = array( $about_link, $back_to_apps_link );
+		if ( 'about' === $view ) {
+			$default_links = array( $back_to_apps_link );
+		} else {
+			$links[] = $about_link;
+		}
+		$links[]   = $back_to_apps_link;
 		$menu_html = pc_render_app_menu( $links, $menu ? $menu['icon'] : '☰', $menu ? $menu['label'] : '' );
 		if ( '' === $menu_html ) {
-			$menu_html = pc_render_app_menu( array( $about_link, end( $links ) ) );
+			$menu_html = pc_render_app_menu( $default_links );
 		}
 
-		$view = isset( $_GET['pc_app_view'] ) && is_string( $_GET['pc_app_view'] )
-			? sanitize_key( wp_unslash( $_GET['pc_app_view'] ) )
-			: '';
 		if ( 'about' === $view ) {
 			$content = pc_render_app_about( $plugin['plugin_file'], $plugin['title'], remove_query_arg( 'pc_app_view' ) );
 		} else {
