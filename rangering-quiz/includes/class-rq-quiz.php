@@ -17,7 +17,7 @@ class RQ_Quiz {
 	private const ACCESS_KEY   = 'rangering-quiz';
 	private const SETTINGS_SLUG = 'rangering-quiz-settings';
 	private const OPTION_NAME  = 'rq_settings';
-	private const DB_VERSION   = '8';
+	private const DB_VERSION   = '9';
 
 	private static function countries_table(): string {
 		global $wpdb;
@@ -27,6 +27,11 @@ class RQ_Quiz {
 	private static function animals_table(): string {
 		global $wpdb;
 		return $wpdb->prefix . 'rq_animals';
+	}
+
+	private static function inventions_table(): string {
+		global $wpdb;
+		return $wpdb->prefix . 'rq_inventions';
 	}
 
 	/**
@@ -87,9 +92,55 @@ class RQ_Quiz {
 			) $charset;"
 		);
 
+		$inventions_table = self::inventions_table();
+		dbDelta(
+			"CREATE TABLE $inventions_table (
+				id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+				invention_key VARCHAR(64) NOT NULL,
+				invention_name VARCHAR(191) NOT NULL,
+				invention_year SMALLINT UNSIGNED NOT NULL,
+				PRIMARY KEY  (id),
+				UNIQUE KEY invention_key (invention_key)
+			) $charset;"
+		);
+
 		self::seed_countries();
 		self::seed_animals();
+		self::seed_inventions();
 		update_option( 'rq_db_version', self::DB_VERSION );
+	}
+
+	/**
+	 * Inserts missing invention milestones without overwriting existing rows.
+	 *
+	 * @return void
+	 */
+	private static function seed_inventions(): void {
+		global $wpdb;
+
+		foreach ( self::load_seed_data( 'opfindelser.php' ) as $invention ) {
+			$existing = $wpdb->get_var(
+				$wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::inventions_table() . ' WHERE invention_key = %s', $invention[0] )
+			);
+			if ( null === $existing ) {
+				wp_die( esc_html__( 'Opfindelserne kunne ikke indlæses fra databasen.', 'rangering-quiz' ), '', array( 'response' => 500 ) );
+			}
+			if ( 0 < (int) $existing ) {
+				continue;
+			}
+			$inserted = $wpdb->insert(
+				self::inventions_table(),
+				array(
+					'invention_key'  => $invention[0],
+					'invention_name' => $invention[1],
+					'invention_year' => $invention[2],
+				),
+				array( '%s', '%s', '%d' )
+			);
+			if ( false === $inserted ) {
+				wp_die( esc_html__( 'Opfindelserne kunne ikke gemmes i databasen.', 'rangering-quiz' ), '', array( 'response' => 500 ) );
+			}
+		}
 	}
 
 	/**
@@ -335,6 +386,9 @@ class RQ_Quiz {
 						<option value="animalspeed"><?php esc_html_e( 'Tophastighed', 'rangering-quiz' ); ?></option>
 						<option value="animallife"><?php esc_html_e( 'Levetid i naturen', 'rangering-quiz' ); ?></option>
 						</optgroup>
+						<optgroup label="<?php esc_attr_e( 'Opfindelser', 'rangering-quiz' ); ?>">
+						<option value="inventionyear"><?php esc_html_e( 'Årstal', 'rangering-quiz' ); ?></option>
+						</optgroup>
 					</select>
 				</label>
 				<button type="submit" class="rq-generate__button"><?php esc_html_e( 'Nyt spørgsmål', 'rangering-quiz' ); ?></button>
@@ -486,15 +540,18 @@ class RQ_Quiz {
 		$statistic = isset( $_POST['statistic'] ) && is_string( $_POST['statistic'] )
 			? sanitize_key( wp_unslash( $_POST['statistic'] ) )
 			: '';
-		if ( ! in_array( $statistic, array( 'area', 'population', 'density', 'gdp', 'animalweight', 'animalspeed', 'animallife' ), true ) ) {
+		if ( ! in_array( $statistic, array( 'area', 'population', 'density', 'gdp', 'animalweight', 'animalspeed', 'animallife', 'inventionyear' ), true ) ) {
 			wp_send_json_error( array( 'message' => __( 'Vælg en gyldig kategori.', 'rangering-quiz' ) ), 400 );
 		}
 
 		global $wpdb;
 		$is_animal = str_starts_with( $statistic, 'animal' );
-		$rows = $is_animal
-			? $wpdb->get_results( 'SELECT id, animal_name AS country_name, animal_key AS icon_key, weight_kg, speed_kmh, lifespan_years FROM ' . self::animals_table(), ARRAY_A )
-			: $wpdb->get_results( 'SELECT id, country_name, land_area, population, gdp_usd_millions FROM ' . self::countries_table(), ARRAY_A );
+		$query = match ( true ) {
+			$is_animal => 'SELECT id, animal_name AS country_name, animal_key AS icon_key, weight_kg, speed_kmh, lifespan_years FROM ' . self::animals_table(),
+			'inventionyear' === $statistic => 'SELECT id, invention_name AS country_name, invention_year FROM ' . self::inventions_table(),
+			default => 'SELECT id, country_name, land_area, population, gdp_usd_millions FROM ' . self::countries_table(),
+		};
+		$rows = $wpdb->get_results( $query, ARRAY_A );
 		if ( null === $rows ) {
 			wp_send_json_error( array( 'message' => __( 'Data kunne ikke indlæses fra databasen.', 'rangering-quiz' ) ), 500 );
 		}
@@ -502,7 +559,7 @@ class RQ_Quiz {
 		$chosen = array();
 		$values = array();
 		foreach ( $rows as $row ) {
-			$value = $is_animal ? $this->animal_statistic_value( $row, $statistic ) : $this->country_statistic_value( $row, $statistic );
+			$value = $this->ranking_statistic_value( $row, $statistic );
 			if ( null === $value || in_array( $value, $values, true ) ) {
 				continue;
 			}
@@ -540,6 +597,7 @@ class RQ_Quiz {
 				'animalweight' => __( 'Dyr: Rangér efter voksenvægt', 'rangering-quiz' ),
 				'animalspeed'  => __( 'Dyr: Rangér efter tophastighed', 'rangering-quiz' ),
 				'animallife'   => __( 'Dyr: Rangér efter levetid', 'rangering-quiz' ),
+				'inventionyear' => __( 'Opfindelser: Rangér efter årstal', 'rangering-quiz' ),
 			},
 			'instruction' => match ( $statistic ) {
 				'area'       => __( 'Sæt landene fra mindst til størst landareal. Tallene er fra Verdensbanken, 2023.', 'rangering-quiz' ),
@@ -549,10 +607,21 @@ class RQ_Quiz {
 				'animalweight' => __( 'Sæt dyrene fra lavest til højest maksimal voksenvægt. Tallene er omtrentlige.', 'rangering-quiz' ),
 				'animalspeed'  => __( 'Sæt dyrene fra lavest til højest anslået tophastighed. Hastighederne kan være i løb, svømning eller flugt, inklusive styrtdyk.', 'rangering-quiz' ),
 				'animallife'   => __( 'Sæt dyrene fra kortest til længst anslået maksimal levetid i naturen.', 'rangering-quiz' ),
+				'inventionyear' => __( 'Sæt opfindelsernes angivne milepæle i rækkefølge fra tidligst til senest.', 'rangering-quiz' ),
 			},
 			'items'       => $items,
 		);
 		wp_send_json_success( array( 'html' => $this->render_question( $question ) ) );
+	}
+
+	private function ranking_statistic_value( array $row, string $statistic ): int|float|null {
+		if ( 'inventionyear' === $statistic ) {
+			$year = (int) $row['invention_year'];
+			return 0 < $year ? $year : null;
+		}
+		return str_starts_with( $statistic, 'animal' )
+			? $this->animal_statistic_value( $row, $statistic )
+			: $this->country_statistic_value( $row, $statistic );
 	}
 
 	private function animal_statistic_value( array $animal, string $statistic ): ?float {
@@ -615,7 +684,7 @@ class RQ_Quiz {
 	 * @return array<int, array<string, mixed>>
 	 */
 	private function get_ranking_answers( string $key ): array {
-		if ( ! preg_match( '/^(rqg-(area|population|density|gdp|animalweight|animalspeed|animallife)-([0-9]+)-([0-9]+)-([0-9]+)-([0-9]+)-[a-z0-9]{12})-([a-f0-9]{32})$/', $key, $matches )
+		if ( ! preg_match( '/^(rqg-(area|population|density|gdp|animalweight|animalspeed|animallife|inventionyear)-([0-9]+)-([0-9]+)-([0-9]+)-([0-9]+)-[a-z0-9]{12})-([a-f0-9]{32})$/', $key, $matches )
 			|| ! hash_equals( $this->question_signature( $matches[1] ), $matches[7] ) ) {
 			wp_send_json_error( array( 'message' => __( 'Spørgsmålet er ugyldigt. Opret et nyt spørgsmål.', 'rangering-quiz' ) ), 400 );
 		}
@@ -624,10 +693,12 @@ class RQ_Quiz {
 			wp_send_json_error( array( 'message' => __( 'Spørgsmålet er ugyldigt. Opret et nyt spørgsmål.', 'rangering-quiz' ) ), 400 );
 		}
 		global $wpdb;
-		$is_animal = str_starts_with( $matches[2], 'animal' );
-		$query = $is_animal
-			? 'SELECT id, animal_name AS country_name, weight_kg, speed_kmh, lifespan_years FROM ' . self::animals_table() . ' WHERE id IN (%d, %d, %d, %d)'
-			: 'SELECT id, country_name, land_area, population, gdp_usd_millions FROM ' . self::countries_table() . ' WHERE id IN (%d, %d, %d, %d)';
+		$query = match ( true ) {
+			str_starts_with( $matches[2], 'animal' ) => 'SELECT id, animal_name AS country_name, weight_kg, speed_kmh, lifespan_years FROM ' . self::animals_table(),
+			'inventionyear' === $matches[2] => 'SELECT id, invention_name AS country_name, invention_year FROM ' . self::inventions_table(),
+			default => 'SELECT id, country_name, land_area, population, gdp_usd_millions FROM ' . self::countries_table(),
+		};
+		$query .= ' WHERE id IN (%d, %d, %d, %d)';
 		$rows = $wpdb->get_results( $wpdb->prepare( $query, $ids ), ARRAY_A );
 		if ( null === $rows ) {
 			wp_send_json_error( array( 'message' => __( 'Svaret kunne ikke tjekkes på grund af en databasefejl.', 'rangering-quiz' ) ), 500 );
@@ -637,7 +708,7 @@ class RQ_Quiz {
 		}
 		$values = array();
 		foreach ( $rows as &$row ) {
-			$row['value'] = $is_animal ? $this->animal_statistic_value( $row, $matches[2] ) : $this->country_statistic_value( $row, $matches[2] );
+			$row['value'] = $this->ranking_statistic_value( $row, $matches[2] );
 			if ( null === $row['value'] || in_array( $row['value'], $values, true ) ) {
 				wp_send_json_error( array( 'message' => __( 'Data er ændret. Opret et nyt spørgsmål.', 'rangering-quiz' ) ), 400 );
 			}
@@ -655,6 +726,7 @@ class RQ_Quiz {
 				'animalweight' => sprintf( __( '%s kg', 'rangering-quiz' ), self::format_animal_value( $row['value'] ) ),
 				'animalspeed'  => sprintf( __( '%s km/t', 'rangering-quiz' ), self::format_animal_value( $row['value'] ) ),
 				'animallife'   => sprintf( __( '%s år', 'rangering-quiz' ), self::format_animal_value( $row['value'] ) ),
+				'inventionyear' => (string) $row['value'],
 			};
 			$answers[] = array(
 				'id'           => $row['id'],
@@ -744,6 +816,7 @@ class RQ_Quiz {
 					'animalweight',
 					'animalspeed',
 					'animallife'   => __( 'Kilde: WildlifeDB-datasættet (CC BY 4.0), wildlifedb.com/dataset. Tallene er omtrentlige.', 'rangering-quiz' ),
+					'inventionyear' => __( 'Kilde: PBS American Experience, Technology Timeline. Årstallene angiver de nævnte milepæle, ikke nødvendigvis den første idé til hver opfindelse.', 'rangering-quiz' ),
 					default        => '',
 				},
 			)

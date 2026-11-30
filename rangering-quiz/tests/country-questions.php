@@ -28,6 +28,13 @@ class RQ_Test_DB {
 		array( 'id' => 3, 'country_name' => 'C', 'icon_key' => 'tuna', 'weight_kg' => 3, 'speed_kmh' => 30, 'lifespan_years' => 4 ),
 		array( 'id' => 4, 'country_name' => 'D', 'icon_key' => 'leafcutter-ant', 'weight_kg' => 4, 'speed_kmh' => 40, 'lifespan_years' => 1 ),
 	);
+	public array $inventions = array(
+		array( 'id' => 1, 'country_name' => 'A', 'invention_year' => 1900 ),
+		array( 'id' => 2, 'country_name' => 'B', 'invention_year' => 1800 ),
+		array( 'id' => 3, 'country_name' => 'C', 'invention_year' => 2000 ),
+		array( 'id' => 4, 'country_name' => 'D', 'invention_year' => 1950 ),
+		array( 'id' => 5, 'country_name' => 'E', 'invention_year' => 1800 ),
+	);
 
 	public function prepare( string $query, array|string $args ): string {
 		return vsprintf( str_replace( array( '%d', '%s' ), array( '%d', "'%s'" ), $query ), is_array( $args ) ? $args : array( $args ) );
@@ -37,7 +44,11 @@ class RQ_Test_DB {
 		if ( $this->fail ) {
 			return null;
 		}
-		$source = str_contains( $query, 'rq_animals' ) ? $this->animals : $this->countries;
+		$source = match ( true ) {
+			str_contains( $query, 'rq_animals' ) => $this->animals,
+			str_contains( $query, 'rq_inventions' ) => $this->inventions,
+			default => $this->countries,
+		};
 		if ( ! str_contains( $query, 'WHERE id IN' ) ) {
 			return $source;
 		}
@@ -104,10 +115,44 @@ $wpdb->fail = true;
 $markup = $quiz->render_shortcode();
 rq_test_assert( str_contains( $markup, 'value="gdp"' ) && str_contains( $markup, 'rq-generate' ) && ! str_contains( $markup, 'class="rq-question"' ), 'Quiz must offer GDP without fixed questions' );
 rq_test_assert( str_contains( $markup, 'type="button" class="rq-generate__button rq-generate__random"' ), 'Random category button missing or submits the form' );
+rq_test_assert( str_contains( $markup, 'value="inventionyear"' ), 'Invention category missing' );
 foreach ( array( 'animalweight', 'animalspeed', 'animallife' ) as $category ) {
 	rq_test_assert( str_contains( $markup, 'value="' . $category . '"' ), 'Animal category missing' );
 }
 $wpdb->fail = false;
+$generated = rq_test_request( array( $quiz, 'handle_generate_country_question' ), array( 'statistic' => 'inventionyear' ) );
+rq_test_assert( $generated->success && ! preg_match( '/\b(?:1800|1900|1950|2000)\b/', $generated->data['html'] ), 'Invention generation failed or revealed a year' );
+preg_match( '/data-question-key="([^"]+)"/', $generated->data['html'], $key_match );
+preg_match_all( '/data-item-id="(\d+)"/', $generated->data['html'], $id_matches );
+$invention_key = $key_match[1];
+$invention_ids = array_map( 'intval', $id_matches[1] );
+rq_test_assert( 4 === count( array_unique( $invention_ids ) ) && ! ( in_array( 2, $invention_ids, true ) && in_array( 5, $invention_ids, true ) ), 'Same-year inventions selected together' );
+$expected_inventions = array_values( array_filter( $wpdb->inventions, fn( $row ) => in_array( $row['id'], $invention_ids, true ) ) );
+usort( $expected_inventions, fn( $a, $b ) => $a['invention_year'] <=> $b['invention_year'] );
+$checked = rq_test_request( array( $quiz, 'handle_check_answer' ), array( 'question_key' => $invention_key, 'item_ids' => array_column( $expected_inventions, 'id' ) ) );
+rq_test_assert( $checked->success && 4 === $checked->data['correctPositions'] && array_map( 'strval', array_column( $expected_inventions, 'invention_year' ) ) === array_column( $checked->data['correctOrder'], 'value' ) && str_contains( $checked->data['source'], 'PBS' ), 'Invention order, years or source incorrect' );
+$reversed = rq_test_request( array( $quiz, 'handle_check_answer' ), array( 'question_key' => $invention_key, 'item_ids' => array_reverse( array_column( $expected_inventions, 'id' ) ) ) );
+rq_test_assert( $reversed->success && 0 === $reversed->data['correctPositions'], 'Incorrect invention order was scored as correct' );
+$tampered_invention = rq_test_request( array( $quiz, 'handle_check_answer' ), array( 'question_key' => str_replace( 'inventionyear', 'area', $invention_key ), 'item_ids' => $invention_ids ) );
+rq_test_assert( ! $tampered_invention->success && 400 === $tampered_invention->status, 'Changed invention category accepted' );
+$missing_invention = rq_test_request( array( $quiz, 'handle_check_answer' ), array( 'question_key' => $invention_key, 'item_ids' => array_slice( $invention_ids, 0, 3 ) ) );
+rq_test_assert( ! $missing_invention->success && 400 === $missing_invention->status, 'Incomplete invention answer accepted' );
+$original_inventions = $wpdb->inventions;
+foreach ( $wpdb->inventions as &$invention ) {
+	if ( in_array( $invention['id'], array_slice( $invention_ids, 0, 2 ), true ) ) {
+		$invention['invention_year'] = 1901;
+	}
+}
+unset( $invention );
+$tied_inventions = rq_test_request( array( $quiz, 'handle_check_answer' ), array( 'question_key' => $invention_key, 'item_ids' => $invention_ids ) );
+rq_test_assert( ! $tied_inventions->success && 400 === $tied_inventions->status, 'Changed tied invention years accepted' );
+foreach ( $wpdb->inventions as &$invention ) {
+	$invention['invention_year'] = 1901;
+}
+unset( $invention );
+$too_few_years = rq_test_request( array( $quiz, 'handle_generate_country_question' ), array( 'statistic' => 'inventionyear' ) );
+rq_test_assert( ! $too_few_years->success && 500 === $too_few_years->status, 'Insufficient distinct invention years accepted' );
+$wpdb->inventions = $original_inventions;
 foreach ( array( 'area' => 'land_area', 'population' => 'population', 'density' => 'density', 'gdp' => 'gdp' ) as $statistic => $column ) {
 	$generated = rq_test_request( array( $quiz, 'handle_generate_country_question' ), array( 'statistic' => $statistic ) );
 	rq_test_assert( $generated->success, 'Generation failed: ' . $statistic );

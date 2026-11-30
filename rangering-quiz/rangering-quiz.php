@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name:       Rangering Quiz
- * Description:       Rangér lande og dyr efter forskellige fakta — helt uden tidspres.
- * Version:           1.5.6
+ * Description:       Rangér lande, dyr og opfindelser efter forskellige fakta — helt uden tidspres.
+ * Version:           1.5.7
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * License:           GPL-2.0-or-later
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 define( 'RQ_PLUGIN_FILE', __FILE__ );
 define( 'RQ_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'RQ_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
-define( 'RQ_PLUGIN_VERSION', '1.5.6' );
+define( 'RQ_PLUGIN_VERSION', '1.5.7' );
 
 require_once RQ_PLUGIN_DIR . 'includes/class-rq-quiz.php';
 
@@ -44,7 +44,7 @@ function rq_bootstrap_plugin(): void {
 				'slug'             => 'rangering-quiz',
 				'name'             => __( 'Rangering Quiz', 'rangering-quiz' ),
 				'short_name'       => __( 'Rangering Quiz', 'rangering-quiz' ),
-				'description'      => __( 'Rangér lande og dyr efter forskellige fakta uden tidspres.', 'rangering-quiz' ),
+				'description'      => __( 'Rangér lande, dyr og opfindelser efter forskellige fakta uden tidspres.', 'rangering-quiz' ),
 				'shortcode'        => 'rangering_quiz',
 				'theme_color'      => '#2563eb',
 				'background_color' => '#ffffff',

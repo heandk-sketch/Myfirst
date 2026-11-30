@@ -14,6 +14,7 @@ class RQ_Seed_Test_DB {
 	public string $prefix = 'wp_';
 	public array $countries = array();
 	public array $animals = array();
+	public array $inventions = array();
 	public bool $fail_update = false;
 
 	public function prepare( string $query, mixed ...$args ): string {
@@ -27,6 +28,9 @@ class RQ_Seed_Test_DB {
 		if ( preg_match( "/animal_key = '([^']+)'/", $query, $matches ) ) {
 			return isset( $this->animals[ $matches[1] ] ) ? '1' : '0';
 		}
+		if ( preg_match( "/invention_key = '([^']+)'/", $query, $matches ) ) {
+			return isset( $this->inventions[ $matches[1] ] ) ? '1' : '0';
+		}
 		throw new RuntimeException( 'Unexpected query' );
 	}
 
@@ -35,6 +39,8 @@ class RQ_Seed_Test_DB {
 			$this->countries[ $data['country_code'] ] = $data;
 		} elseif ( 'wp_rq_animals' === $table ) {
 			$this->animals[ $data['animal_key'] ] = $data;
+		} elseif ( 'wp_rq_inventions' === $table ) {
+			$this->inventions[ $data['invention_key'] ] = $data;
 		} else {
 			throw new RuntimeException( 'Unexpected table' );
 		}
@@ -116,6 +122,25 @@ foreach ( array_slice( $animals, 50 ) as $animal ) {
 $wpdb->animals['lion']['weight_kg'] = '111';
 $seed_animals->invoke( null );
 rq_seed_test_assert( '111' === $wpdb->animals['lion']['weight_kg'] && 75 === count( $wpdb->animals ), 'Animal upgrade failed or existing animal was overwritten' );
+
+$seed_inventions = new ReflectionMethod( RQ_Quiz::class, 'seed_inventions' );
+$seed_inventions->invoke( null );
+$inventions = require RQ_PLUGIN_DIR . 'hemmeligheder' . DIRECTORY_SEPARATOR . 'opfindelser.php';
+rq_seed_test_assert( 25 === count( $inventions ) && 25 === count( $wpdb->inventions ), 'Expected 25 distinct inventions' );
+foreach ( $inventions as $invention ) {
+	rq_seed_test_assert(
+		$wpdb->inventions[ $invention[0] ] === array(
+			'invention_key'  => $invention[0],
+			'invention_name' => $invention[1],
+			'invention_year' => $invention[2],
+		),
+		'Invention data was not imported correctly'
+	);
+}
+unset( $wpdb->inventions['telephone'] );
+$wpdb->inventions['laser']['invention_year'] = 1959;
+$seed_inventions->invoke( null );
+rq_seed_test_assert( 25 === count( $wpdb->inventions ) && 1959 === $wpdb->inventions['laser']['invention_year'] && isset( $wpdb->inventions['telephone'] ), 'Invention upgrade failed or existing invention was overwritten' );
 
 $load = new ReflectionMethod( RQ_Quiz::class, 'load_seed_data' );
 try {
