@@ -17,7 +17,7 @@ class RQ_Quiz {
 	private const ACCESS_KEY   = 'rangering-quiz';
 	private const SETTINGS_SLUG = 'rangering-quiz-settings';
 	private const OPTION_NAME  = 'rq_settings';
-	private const DB_VERSION   = '7';
+	private const DB_VERSION   = '8';
 
 	private static function countries_table(): string {
 		global $wpdb;
@@ -338,6 +338,7 @@ class RQ_Quiz {
 					</select>
 				</label>
 				<button type="submit" class="rq-generate__button"><?php esc_html_e( 'Nyt spørgsmål', 'rangering-quiz' ); ?></button>
+				<button type="button" class="rq-generate__button rq-generate__random"><?php esc_html_e( 'Tilfældig kategori', 'rangering-quiz' ); ?></button>
 				<p class="rq-generate__feedback" aria-live="polite"></p>
 			</form>
 			<nav class="rq-question-nav" aria-label="<?php esc_attr_e( 'Quiznavigation', 'rangering-quiz' ); ?>" hidden>
@@ -409,16 +410,45 @@ class RQ_Quiz {
 			'puffin'             => '🐧',
 			'tuna'               => '🐟',
 			'whale-shark'        => '🦈',
+			'fox'                => '🦊',
+			'gila-monster'       => '🦎',
+			'hammerhead-shark'   => '🦈',
+			'kangaroo'           => '🦘',
+			'manatee'            => '🐋',
+			'mandrill'           => '🐒',
+			'narwhal'            => '🐳',
+			'okapi'              => '🦓',
+			'olive-baboon'       => '🐒',
+			'otter'              => '🦦',
+			'owl'                => '🦉',
+			'peacock'            => '🦚',
+			'polar-bear'         => '🐻‍❄️',
+			'pronghorn'          => '🦌',
+			'rhinoceros'         => '🦏',
+			'roadrunner'         => '🐦',
+			'sea-turtle'         => '🐢',
+			'snow-leopard'       => '🐆',
+			'spotted-hyena'      => '🐕',
+			'swan'               => '🦢',
+			'tasmanian-devil'    => '🐾',
+			'tiger'              => '🐅',
+			'walrus'             => '🦭',
+			'wandering-albatross' => '🐦',
+			'zebra'              => '🦓',
 		);
 		ob_start();
 		?>
 				<section class="rq-question" data-question-key="<?php echo esc_attr( $question['key'] ); ?>" aria-labelledby="<?php echo esc_attr( $question['key'] ); ?>-title" hidden>
 					<h3 id="<?php echo esc_attr( $question['key'] ); ?>-title" tabindex="-1"><?php echo esc_html( $question['title'] ); ?></h3>
 					<p class="rq-question__instruction"><?php echo esc_html( $question['instruction'] ); ?></p>
-					<p class="rq-drag-hint"><?php esc_html_e( 'Træk i et svar for at flytte det, eller brug Op/Ned-knapperne.', 'rangering-quiz' ); ?></p>
+					<p class="rq-drag-hint">
+						<span class="rq-drag-hint__desktop"><?php esc_html_e( 'Træk i et svar med musen, eller brug Op/Ned-knapperne.', 'rangering-quiz' ); ?></span>
+						<span class="rq-drag-hint__phone"><?php esc_html_e( 'Træk i håndtaget for at flytte et svar, eller brug Op/Ned-knapperne.', 'rangering-quiz' ); ?></span>
+					</p>
 					<ol class="rq-items">
 						<?php foreach ( $question['items'] as $item_index => $item ) : ?>
 							<li class="rq-item" data-item-id="<?php echo esc_attr( (string) $item['id'] ); ?>">
+								<span class="rq-item__handle" aria-hidden="true">&#8942;&#8942;</span>
 								<?php if ( isset( $item['icon'], $icons[ $item['icon'] ] ) ) : ?>
 									<button type="button" class="rq-item__icon" aria-pressed="false" aria-label="<?php echo esc_attr( sprintf( __( 'Forstør eller formindsk ikonet for %s', 'rangering-quiz' ), $item['label'] ) ); ?>"><span aria-hidden="true"><?php echo esc_html( $icons[ $item['icon'] ] ); ?></span></button>
 								<?php endif; ?>

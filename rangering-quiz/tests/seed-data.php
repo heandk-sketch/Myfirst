@@ -70,7 +70,7 @@ $wpdb = new RQ_Seed_Test_DB();
 $seed_countries = new ReflectionMethod( RQ_Quiz::class, 'seed_countries' );
 $seed_countries->invoke( null );
 $countries = require RQ_PLUGIN_DIR . 'hemmeligheder' . DIRECTORY_SEPARATOR . 'lande.php';
-rq_seed_test_assert( 50 === count( $wpdb->countries ), 'Expected 50 countries' );
+rq_seed_test_assert( 75 === count( $countries ) && 75 === count( $wpdb->countries ), 'Expected 75 distinct countries' );
 foreach ( $countries as $country ) {
 	rq_seed_test_assert(
 		$wpdb->countries[ $country[0] ] === array(
@@ -83,11 +83,14 @@ foreach ( $countries as $country ) {
 		'Country data was not imported correctly'
 	);
 }
+foreach ( array_slice( $countries, 50 ) as $country ) {
+	unset( $wpdb->countries[ $country[0] ] );
+}
 $wpdb->countries['DK']['population'] = 123;
 $wpdb->countries['DK']['gdp_usd_millions'] = 456;
 $wpdb->countries['IS']['gdp_usd_millions'] = null;
 $seed_countries->invoke( null );
-rq_seed_test_assert( 50 === count( $wpdb->countries ) && 123 === $wpdb->countries['DK']['population'], 'Existing country was overwritten' );
+rq_seed_test_assert( 75 === count( $wpdb->countries ) && 123 === $wpdb->countries['DK']['population'], 'Country upgrade failed or existing country was overwritten' );
 rq_seed_test_assert( 456 === $wpdb->countries['DK']['gdp_usd_millions'], 'Existing GDP was overwritten' );
 rq_seed_test_assert( $countries[1][4] === $wpdb->countries['IS']['gdp_usd_millions'], 'Missing GDP was not filled' );
 $wpdb->fail_update = true;
@@ -102,14 +105,17 @@ $wpdb->fail_update = false;
 $seed_animals = new ReflectionMethod( RQ_Quiz::class, 'seed_animals' );
 $seed_animals->invoke( null );
 $animals = require RQ_PLUGIN_DIR . 'hemmeligheder' . DIRECTORY_SEPARATOR . 'dyr.php';
-rq_seed_test_assert( 50 === count( $animals ) && 50 === count( $wpdb->animals ), 'Expected 50 distinct animals' );
+rq_seed_test_assert( 75 === count( $animals ) && 75 === count( $wpdb->animals ), 'Expected 75 distinct animals' );
 foreach ( $animals as $animal ) {
 	$row = $wpdb->animals[ $animal[0] ];
 	rq_seed_test_assert( $row['animal_name'] === $animal[1] && (float) $row['weight_kg'] === (float) $animal[2] && (float) $row['speed_kmh'] === (float) $animal[3] && (float) $row['lifespan_years'] === (float) $animal[4] && $row['icon_key'] === $animal[5], 'Animal data was not imported correctly' );
 }
+foreach ( array_slice( $animals, 50 ) as $animal ) {
+	unset( $wpdb->animals[ $animal[0] ] );
+}
 $wpdb->animals['lion']['weight_kg'] = '111';
 $seed_animals->invoke( null );
-rq_seed_test_assert( '111' === $wpdb->animals['lion']['weight_kg'] && 50 === count( $wpdb->animals ), 'Existing animal was overwritten or duplicated' );
+rq_seed_test_assert( '111' === $wpdb->animals['lion']['weight_kg'] && 75 === count( $wpdb->animals ), 'Animal upgrade failed or existing animal was overwritten' );
 
 $load = new ReflectionMethod( RQ_Quiz::class, 'load_seed_data' );
 try {

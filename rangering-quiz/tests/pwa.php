@@ -44,7 +44,7 @@ function get_option( string $name, mixed $default = false ): mixed {
 	if ( 'pc_local_access_entries' === $name ) {
 		return array( array( 'user_id' => 1, 'passcode_hash' => 'hash', 'plugins' => $rq_test_access ) );
 	}
-	return 'rq_db_version' === $name ? '7' : $default;
+	return 'rq_db_version' === $name ? '8' : $default;
 }
 function add_option( string $name, mixed $value, string $deprecated, bool $autoload ): void {}
 function pc_register_access_plugin( mixed ...$args ): bool { return true; }

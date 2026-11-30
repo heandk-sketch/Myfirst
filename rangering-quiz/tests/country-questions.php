@@ -103,6 +103,7 @@ $quiz = new RQ_Quiz();
 $wpdb->fail = true;
 $markup = $quiz->render_shortcode();
 rq_test_assert( str_contains( $markup, 'value="gdp"' ) && str_contains( $markup, 'rq-generate' ) && ! str_contains( $markup, 'class="rq-question"' ), 'Quiz must offer GDP without fixed questions' );
+rq_test_assert( str_contains( $markup, 'type="button" class="rq-generate__button rq-generate__random"' ), 'Random category button missing or submits the form' );
 foreach ( array( 'animalweight', 'animalspeed', 'animallife' ) as $category ) {
 	rq_test_assert( str_contains( $markup, 'value="' . $category . '"' ), 'Animal category missing' );
 }
@@ -193,7 +194,40 @@ foreach ( array( 'animalweight' => 'weight_kg', 'animalspeed' => 'speed_kmh', 'a
 	$wpdb->animals = $original_animals;
 }
 
+$new_animals = array_slice( require dirname( __DIR__ ) . DIRECTORY_SEPARATOR . 'hemmeligheder' . DIRECTORY_SEPARATOR . 'dyr.php', 50 );
+$render_question = new ReflectionMethod( RQ_Quiz::class, 'render_question' );
+$animal_markup = $render_question->invoke(
+	$quiz,
+	array(
+		'key'         => 'test',
+		'title'       => 'Test',
+		'instruction' => 'Test',
+		'items'       => array_map( fn( $animal ) => array( 'id' => 1, 'label' => $animal[1], 'icon' => $animal[0] ), $new_animals ),
+	)
+);
+rq_test_assert( 25 === substr_count( $animal_markup, 'class="rq-item__icon"' ), 'Each new animal must have an interactive icon' );
+
 $original_animals = $wpdb->animals;
+$wpdb->animals = array();
+foreach ( array( 0, 1, 3, 6 ) as $index ) {
+	$animal = $new_animals[ $index ];
+	$wpdb->animals[] = array(
+		'id'             => $index + 1,
+		'country_name'   => $animal[1],
+		'icon_key'       => $animal[0],
+		'weight_kg'      => $animal[2],
+		'speed_kmh'      => $animal[3],
+		'lifespan_years' => $animal[4],
+	);
+}
+foreach ( array( 'animalweight', 'animalspeed', 'animallife' ) as $statistic ) {
+	$generated = rq_test_request( array( $quiz, 'handle_generate_country_question' ), array( 'statistic' => $statistic ) );
+	preg_match( '/data-question-key="([^"]+)"/', $generated->data['html'], $key_match );
+	preg_match_all( '/data-item-id="(\d+)"/', $generated->data['html'], $id_matches );
+	$check = rq_test_request( array( $quiz, 'handle_check_answer' ), array( 'question_key' => $key_match[1], 'item_ids' => $id_matches[1] ) );
+	rq_test_assert( $generated->success && $check->success && 4 === count( $check->data['correctOrder'] ), 'New animals must generate and score in every animal category' );
+}
+$wpdb->animals = $original_animals;
 $wpdb->animals[0]['speed_kmh'] = 0;
 $no_speed = rq_test_request( array( $quiz, 'handle_generate_country_question' ), array( 'statistic' => 'animalspeed' ) );
 rq_test_assert( ! $no_speed->success && 500 === $no_speed->status, 'Missing animal speed accepted' );

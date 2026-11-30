@@ -125,9 +125,10 @@
 			var progress = quiz.querySelector( '.rq-question-progress' );
 			var navigation = quiz.querySelector( '.rq-question-nav' );
 			var generateForm = quiz.querySelector( '.rq-generate' );
+			var randomButton = quiz.querySelector( '.rq-generate__random' );
 			var activeQuestion = 0;
 
-			if ( ! generateForm || ! previousButton || ! nextButton || ! progress || ! navigation ) {
+			if ( ! generateForm || ! randomButton || ! previousButton || ! nextButton || ! progress || ! navigation ) {
 				return;
 			}
 
@@ -177,8 +178,8 @@
 					var row = event.target.closest( '.rq-item' );
 					var checkButton = question.querySelector( '.rq-check' );
 
-					// Touch users use Op/Ned so the page can still scroll.
-					if ( ! row || event.pointerType === 'touch' || event.target.closest( 'button, a' ) || checkButton.disabled ) {
+					if ( ! row || ! event.isPrimary || 0 !== event.button || event.target.closest( 'button, a' ) || checkButton.disabled ||
+						( event.pointerType === 'touch' && ! event.target.closest( '.rq-item__handle' ) ) ) {
 						return;
 					}
 
@@ -336,6 +337,7 @@
 				formData.append( 'action', 'rq_generate_country_question' );
 				formData.append( 'nonce', rqQuiz.generateNonce );
 				button.disabled = true;
+				randomButton.disabled = true;
 				feedback.textContent = '';
 
 				window.fetch( rqQuiz.ajaxUrl, {
@@ -368,7 +370,19 @@
 					} )
 					.then( function () {
 						button.disabled = false;
+						randomButton.disabled = false;
 					} );
+			}
+
+			var categorySelect = generateForm.querySelector( 'select[name="statistic"]' );
+
+			function selectRandomCategory() {
+				var categories = Array.from( categorySelect.options ).filter( function ( option ) {
+					return option.value && ! option.disabled && ! option.parentElement.disabled;
+				} );
+				if ( categories.length ) {
+					categorySelect.value = categories[ Math.floor( Math.random() * categories.length ) ].value;
+				}
 			}
 
 			generateForm.hidden = false;
@@ -376,13 +390,11 @@
 				event.preventDefault();
 				generateQuestion( true );
 			} );
-			var categorySelect = generateForm.querySelector( 'select[name="statistic"]' );
-			var categories = Array.from( categorySelect.options ).filter( function ( option ) {
-				return option.value && ! option.disabled && ! option.parentElement.disabled;
+			randomButton.addEventListener( 'click', function () {
+				selectRandomCategory();
+				generateQuestion( true );
 			} );
-			if ( categories.length ) {
-				categorySelect.value = categories[ Math.floor( Math.random() * categories.length ) ].value;
-			}
+			selectRandomCategory();
 			generateQuestion( false );
 		} );
 	} );
