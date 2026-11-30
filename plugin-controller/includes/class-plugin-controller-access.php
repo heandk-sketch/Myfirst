@@ -176,8 +176,14 @@ class PC_Plugin_Controller_Access {
 			</div>
 			<ul class="pc-app-grid">
 				<?php foreach ( $available_plugins as $slug => $plugin ) : ?>
+					<?php
+					$app_url = PC_Plugin_Controller_Pwa::launcher_url( get_queried_object_id(), $slug );
+					if ( '' === $app_url ) {
+						$app_url = add_query_arg( 'pc_app', $slug, $launcher_url );
+					}
+					?>
 					<li>
-						<a class="pc-app-card" href="<?php echo esc_url( add_query_arg( 'pc_app', $slug, $launcher_url ) ); ?>">
+						<a class="pc-app-card" href="<?php echo esc_url( $app_url ); ?>">
 							<?php if ( '' !== $plugin['icon_192'] ) : ?>
 								<span class="pc-app-card__icon">
 									<img
@@ -237,7 +243,7 @@ class PC_Plugin_Controller_Access {
 		);
 		$back_to_apps_link = array(
 			'label'        => __( 'Tilbage til dine apps', 'plugin-controller' ),
-			'url'          => remove_query_arg( array( 'pc_app', 'pc_app_view' ) ),
+			'url'          => PC_Plugin_Controller_Pwa::is_app_route() ? get_permalink() : remove_query_arg( array( 'pc_app', 'pc_app_view' ) ),
 			'browser_only' => true,
 		);
 		$default_links = array( $about_link, $back_to_apps_link );

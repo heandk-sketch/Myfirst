@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Rangering Quiz
  * Description:       Rangér lande og dyr efter forskellige fakta — helt uden tidspres.
- * Version:           1.5.1
+ * Version:           1.5.2
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * License:           GPL-2.0-or-later
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 define( 'RQ_PLUGIN_FILE', __FILE__ );
 define( 'RQ_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'RQ_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
-define( 'RQ_PLUGIN_VERSION', '1.5.1' );
+define( 'RQ_PLUGIN_VERSION', '1.5.2' );
 
 require_once RQ_PLUGIN_DIR . 'includes/class-rq-quiz.php';
 

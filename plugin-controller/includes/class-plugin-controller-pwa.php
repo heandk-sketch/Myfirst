@@ -17,6 +17,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class PC_Plugin_Controller_Pwa {
 
+	private static bool $app_route = false;
+
 	/**
 	 * Query argument used to request PWA files.
 	 *
@@ -38,8 +40,68 @@ class PC_Plugin_Controller_Pwa {
 	 */
 	public function init(): void {
 		add_action( 'init', array( $this, 'maybe_serve' ), 1 );
+		add_action( 'parse_request', array( $this, 'parse_app_request' ) );
+		add_filter( 'redirect_canonical', array( $this, 'filter_canonical_redirect' ) );
 		add_action( 'wp', array( $this, 'isolate_current_app' ), 20 );
 		add_action( 'wp_head', array( $this, 'render_head_tags' ), 2 );
+	}
+
+	/**
+	 * Gets a separate launcher URL for a registered app, when pretty permalinks are enabled.
+	 *
+	 * @param int    $post_id Launcher page ID.
+	 * @param string $slug    App slug.
+	 * @return string App URL, or an empty string when unavailable.
+	 */
+	public static function launcher_url( int $post_id, string $slug ): string {
+		if ( $post_id <= 0 || ! isset( self::$apps[ $slug ] ) || '' === (string) get_option( 'permalink_structure' ) ) {
+			return '';
+		}
+		return home_url( '/pc-app/' . $post_id . '/' . $slug . '/' );
+	}
+
+	/**
+	 * Resolves a separate app URL to its original launcher page.
+	 *
+	 * @param WP $wp Current WordPress request.
+	 * @return void
+	 */
+	public function parse_app_request( WP $wp ): void {
+		if ( ! preg_match( '~^pc-app/([1-9][0-9]*)/([a-z0-9_-]+)/?$~', $wp->request, $matches ) ) {
+			return;
+		}
+
+		$post_id = (int) $matches[1];
+		$slug    = $matches[2];
+		$found   = $this->find_app_for_post( $post_id, $slug );
+		if ( null === $found || ! has_shortcode( $found['post']->post_content, 'plugin_controller_apps' ) ) {
+			return;
+		}
+
+		$wp->query_vars = 'page' === $found['post']->post_type
+			? array( 'page_id' => $post_id )
+			: array( 'p' => $post_id, 'post_type' => $found['post']->post_type );
+		$_GET['pc_app']  = $slug;
+		self::$app_route = true;
+	}
+
+	/**
+	 * Prevents WordPress from redirecting the virtual app URL to the launcher permalink.
+	 *
+	 * @param string|false $redirect_url Proposed redirect.
+	 * @return string|false
+	 */
+	public function filter_canonical_redirect( string|false $redirect_url ): string|false {
+		return self::$app_route ? false : $redirect_url;
+	}
+
+	/**
+	 * Whether the current request uses a separate launcher URL.
+	 *
+	 * @return bool
+	 */
+	public static function is_app_route(): bool {
+		return self::$app_route;
 	}
 
 	/**
@@ -115,7 +177,7 @@ class PC_Plugin_Controller_Pwa {
 		if ( ! empty( $parts['query'] ) || empty( $parts['path'] ) ) {
 			return home_url( '/' );
 		}
-		return trailingslashit( $start_url );
+		return $start_url;
 	}
 
 	/**
@@ -226,8 +288,9 @@ class PC_Plugin_Controller_Pwa {
 			return;
 		}
 
-		$sw_url = esc_url_raw( $this->url( 'sw', $app['slug'], $post->ID ) );
-		$scope  = esc_url_raw( $this->scope_for( $permalink, $app['scope'] ) );
+		$sw_url  = esc_url_raw( $this->url( 'sw', $app['slug'], $post->ID ) );
+		$app_url = has_shortcode( $post->post_content, 'plugin_controller_apps' ) ? self::launcher_url( $post->ID, $app['slug'] ) : '';
+		$scope   = esc_url_raw( '' !== $app_url ? $app_url : $this->scope_for( $permalink, $app['scope'] ) );
 		// Unregisters other service workers on this scope first so only this app's worker controls the page.
 		echo '<script>if("serviceWorker"in navigator){window.addEventListener("load",function(){'
 			. 'var s=' . wp_json_encode( $scope ) . ',w=' . wp_json_encode( $sw_url ) . ';'
@@ -280,8 +343,16 @@ class PC_Plugin_Controller_Pwa {
 			status_header( 404 );
 			exit;
 		}
+		$id    = $start_url;
+		$scope = $this->scope_for( $start_url, $app['scope'] );
 		if ( has_shortcode( $post->post_content, 'plugin_controller_apps' ) ) {
-			$start_url = add_query_arg( 'pc_app', $app['slug'], $start_url );
+			$id        = add_query_arg( 'pc_app', $app['slug'], $start_url );
+			$start_url = self::launcher_url( $post->ID, $app['slug'] );
+			if ( '' !== $start_url ) {
+				$scope = $start_url;
+			} else {
+				$start_url = $id;
+			}
 		}
 
 		$icons = array();
@@ -300,9 +371,9 @@ class PC_Plugin_Controller_Pwa {
 			'name'             => $app['name'],
 			'short_name'       => $app['short_name'],
 			'description'      => $app['description'],
-			'id'               => $start_url,
+			'id'               => $id,
 			'start_url'        => $start_url,
-			'scope'            => $this->scope_for( $start_url, $app['scope'] ),
+			'scope'            => $scope,
 			'display'          => 'standalone',
 			'orientation'      => $app['orientation'],
 			'background_color' => $app['background_color'],

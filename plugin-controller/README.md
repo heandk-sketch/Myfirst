@@ -166,4 +166,8 @@ pc_register_pwa(
 );
 ```
 
-Hver side udskriver kun ét manifest og én service worker: den for den app, hvis shortcode ligger på siden, eller den valgte app på en side med `[plugin_controller_apps]`. Et manifest fra launcheren starter den valgte app direkte, også efter installation. Andre PWA-plugins' hooks fjernes på siden (filteret `pc_pwa_conflicting_hooks` styrer listen; GolfScore er med som standard).
+Hver side udskriver kun ét manifest og én service worker: den for den app, hvis shortcode ligger på siden, eller den valgte app på en side med `[plugin_controller_apps]`. Med pæne permalinks får installerbare apps i launcheren hver sin adresse under `/pc-app/` og hvert sit scope. Den gamle adresse med `pc_app` og appens hidtidige manifest-id virker fortsat. Andre PWA-plugins' hooks fjernes på siden (filteret `pc_pwa_conflicting_hooks` styrer listen; GolfScore er med som standard).
+
+Separate app-scopes kræver pæne permalinks og en webserver, der sender ukendte stier videre til WordPress. Med almindelige query-permalinks bruges de hidtidige launcheradresser; her kan Android stadig opfatte apps som allerede installeret.
+
+Tidligere installerede Android-apps kan beholde deres gamle, bredere scope, indtil Chrome har opdateret dem. Hvis Julequiz tidligere er installeret med scope for hele webstedet og blokerer andre apps, kan den afinstalleres og geninstalleres fra sin nye launcheradresse efter opdateringen. Tjek først, at eventuelle data, der kun er gemt på enheden, er sikkerhedskopieret.

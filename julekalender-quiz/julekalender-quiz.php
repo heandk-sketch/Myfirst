@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Julekalender Quiz
  * Description:       En enkel daglig julequiz med 24 spørgsmål og svarfeedback.
- * Version:           1.0.0
+ * Version:           1.0.1
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * License:           GPL-2.0-or-later
@@ -47,7 +47,6 @@ function jkq_bootstrap_plugin(): void {
 				'background_color' => '#fffaf0',
 				'icon_192'         => JKQ_PLUGIN_URL . 'assets/images/icon-192.png',
 				'icon_512'         => JKQ_PLUGIN_URL . 'assets/images/icon-512.png',
-				'scope'            => home_url( '/' ),
 			)
 		);
 	}

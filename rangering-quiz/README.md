@@ -20,7 +20,7 @@ Aktivér **Rangering Quiz**, giv relevante lokale brugere adgang via Plugin Cont
 
 Deltageren kan trække mulighederne med mus eller berøring, bruge op/ned-knapperne og selv vælge, hvornår svaret skal tjekkes. Den valgfrie introduktion kan ændres fra Rangering Quiz-siden under Plugin Controller.
 
-Med en Plugin Controller-version, der understøtter installerbare apps, kan Rangering Quiz installeres separat fra quizsiden eller den valgte app i `[plugin_controller_apps]`.
+Med Plugin Controller 1.0.5 eller nyere og pæne permalinks kan Rangering Quiz installeres separat fra quizsiden eller den valgte app i `[plugin_controller_apps]`. Tidligere installerede apps med scope for hele webstedet kan kræve en opdatering eller geninstallation, før Android tilbyder installationen.
 
 Quizzen starter med en rangering i en tilfældigt valgt kategori. Med **Opret en ny rangering** kan deltageren vælge mellem landareal, befolkningstal, befolkningstæthed og samlet BNP for lande samt voksenvægt, tophastighed og levetid for dyr. Fire tilfældige lande eller dyr vælges for hvert spørgsmål. Spørgsmålene kan gennemses med navigationen, men gemmes ikke efter genindlæsning af siden.
 
