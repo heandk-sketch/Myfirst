@@ -533,7 +533,7 @@ class ECL_Charge_Log {
 
 			<section class="ecl-card">
 			<h3><?php esc_html_e( 'Seneste gemte billeder', 'ev-charge-log' ); ?></h3>
-			<p class="ecl-hint"><?php esc_html_e( 'Tryk på et billede for at prøve aflæsningen igen. De tre nyeste billeder gemmes.', 'ev-charge-log' ); ?></p>
+			<p class="ecl-hint"><?php esc_html_e( 'Tryk på et billede for at se det større. Herfra kan du også prøve aflæsningen igen. De tre nyeste billeder gemmes.', 'ev-charge-log' ); ?></p>
 			<div id="ecl-saved-photos" class="ecl-saved-photos">
 				<?php foreach ( $saved_photos as $photo ) : ?>
 					<?php $photo_url = $this->get_photo_url( (int) $photo['id'] ); ?>
@@ -550,6 +550,12 @@ class ECL_Charge_Log {
 					</div>
 				<?php endforeach; ?>
 			</div>
+			<dialog id="ecl-photo-dialog" class="ecl-photo-dialog" aria-labelledby="ecl-photo-dialog-title">
+				<button type="button" class="ecl-photo-dialog-close" aria-label="<?php esc_attr_e( 'Luk billedvisning', 'ev-charge-log' ); ?>">×</button>
+				<h3 id="ecl-photo-dialog-title"><?php esc_html_e( 'Gemt billede', 'ev-charge-log' ); ?></h3>
+				<img src="" alt="" />
+				<button type="button" class="ecl-photo-dialog-read"><?php esc_html_e( 'Læs billedet', 'ev-charge-log' ); ?></button>
+			</dialog>
 			</section>
 
 			<form id="ecl-charge-form" class="ecl-card" method="post" action="<?php echo esc_url( $current_url ); ?>">

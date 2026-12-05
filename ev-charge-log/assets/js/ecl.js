@@ -52,6 +52,8 @@
 	var photoSaveStatusEl = document.getElementById( 'ecl-photo-save-status' );
 	var photoInput = document.getElementById( 'ecl-photo' );
 	var savedPhotos = document.getElementById( 'ecl-saved-photos' );
+	var photoDialog = document.getElementById( 'ecl-photo-dialog' );
+	var photoDialogImage = photoDialog ? photoDialog.querySelector( 'img' ) : null;
 	var chargeSubmitButton = document.querySelector( '#ecl-charge-form button[type="submit"]' );
 
 	function toNumber( value ) {
@@ -344,6 +346,36 @@
 			} );
 	}
 
+	function readSavedPhoto( imageUrl ) {
+		fetch( imageUrl, { credentials: 'same-origin' } )
+			.then( function ( response ) {
+				if ( ! response.ok ) {
+					throw new Error( 'Kunne ikke hente det gemte billede.' );
+				}
+				return response.blob();
+			} )
+			.then( processPhoto )
+			.catch( function () {
+				statusEl.textContent = i18n.failed;
+				statusEl.style.color = '#b42318';
+			} );
+	}
+
+	if ( photoDialog ) {
+		photoDialog.querySelector( '.ecl-photo-dialog-close' ).addEventListener( 'click', function () {
+			photoDialog.close();
+		} );
+		photoDialog.addEventListener( 'click', function ( event ) {
+			if ( event.target === photoDialog ) {
+				photoDialog.close();
+			}
+		} );
+		photoDialog.querySelector( '.ecl-photo-dialog-read' ).addEventListener( 'click', function () {
+			photoDialog.close();
+			readSavedPhoto( photoDialogImage.src );
+		} );
+	}
+
 	if ( savedPhotos ) {
 		savedPhotos.addEventListener( 'click', function ( event ) {
 			var deleteButton = event.target.closest( '.ecl-photo-delete' );
@@ -389,19 +421,14 @@
 				return;
 			}
 
-			statusEl.textContent = i18n.reading;
-			fetch( image.src, { credentials: 'same-origin' } )
-				.then( function ( response ) {
-					if ( ! response.ok ) {
-						throw new Error( 'Kunne ikke hente det gemte billede.' );
-					}
-					return response.blob();
-				} )
-				.then( processPhoto )
-				.catch( function () {
-					statusEl.textContent = i18n.failed;
-					statusEl.style.color = '#b42318';
-				} );
+			if ( photoDialog && photoDialogImage && typeof photoDialog.showModal === 'function' ) {
+				photoDialogImage.src = image.src;
+				photoDialogImage.alt = image.alt;
+				photoDialog.showModal();
+				return;
+			}
+
+			readSavedPhoto( image.src );
 		} );
 	}
 
