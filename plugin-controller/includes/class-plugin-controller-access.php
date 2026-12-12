@@ -324,6 +324,9 @@ class PC_Plugin_Controller_Access {
 			if ( $existing && (int) $existing['user_id'] === $user_id && '' === $passcode ) {
 				$passcode_hash = $existing['passcode_hash'];
 			} elseif ( '' !== $passcode ) {
+				if ( strlen( $passcode ) > 4096 || trim( $passcode ) !== $passcode || 1 !== preg_match( '/^.{15,}$/us', $passcode ) ) {
+					wp_die( esc_html__( 'Nye adgangskoder skal indeholde mindst 15 tegn, højst 4096 bytes og må ikke begynde eller slutte med mellemrum.', 'plugin-controller' ) );
+				}
 				$passcode_hash = wp_hash_password( $passcode );
 			} else {
 				wp_die( esc_html__( 'Angiv en adgangskode for nye eller ændrede brugere.', 'plugin-controller' ) );
@@ -411,7 +414,7 @@ class PC_Plugin_Controller_Access {
 									<br />
 									<label class="screen-reader-text" for="pc-local-passcode-<?php echo esc_attr( (string) $slot ); ?>"><?php esc_html_e( 'Passcode', 'plugin-controller' ); ?></label>
 									<input id="pc-local-passcode-<?php echo esc_attr( (string) $slot ); ?>" name="pc_local_passcode[<?php echo esc_attr( (string) $slot ); ?>]" type="password" class="regular-text" autocomplete="new-password" />
-									<p class="description"><?php esc_html_e( 'Leave blank to keep the saved passcode for this same user.', 'plugin-controller' ); ?></p>
+									<p class="description"><?php esc_html_e( 'New passcodes must contain at least 15 characters and at most 4096 bytes, without leading or trailing whitespace. Leave blank to keep the saved passcode for this same user.', 'plugin-controller' ); ?></p>
 									<fieldset>
 										<legend><strong><?php esc_html_e( 'Plugin access', 'plugin-controller' ); ?></strong></legend>
 										<?php if ( empty( self::$plugins ) ) : ?>
@@ -477,14 +480,73 @@ class PC_Plugin_Controller_Access {
 			: '';
 		$entry    = self::get_entry_for_user( $user_id );
 
-		if ( ! $entry || '' === $passcode || ! wp_check_password( $passcode, $entry['passcode_hash'] ) ) {
-			wp_safe_redirect( add_query_arg( 'pc_local_status', 'invalid', $return_url ) );
+		$status = $entry ? self::authenticate_local_user( $user_id, $passcode, $entry['passcode_hash'] ) : 'invalid';
+		if ( 'success' !== $status ) {
+			wp_safe_redirect( add_query_arg( 'pc_local_status', $status, $return_url ) );
 			exit;
 		}
 
 		self::set_auth_cookie( $user_id );
 		wp_safe_redirect( add_query_arg( 'pc_local_status', 'logged_in', $return_url ) );
 		exit;
+	}
+
+	/**
+	 * Checks a passcode while serializing attempts for the selected account.
+	 *
+	 * @param int    $user_id       Local user ID.
+	 * @param string $passcode      Submitted passcode.
+	 * @param string $passcode_hash Saved WordPress password hash.
+	 * @return string Authentication status.
+	 */
+	private static function authenticate_local_user( int $user_id, string $passcode, string $passcode_hash ): string {
+		global $wpdb;
+
+		$lock_name = 'pc_local_' . md5( $wpdb->prefix . ':' . $user_id );
+		$locked    = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 2)', $lock_name ) );
+		if ( '1' !== (string) $locked ) {
+			error_log( 'Plugin Controller: could not acquire the local login lock.' );
+			return 'error';
+		}
+
+		try {
+			$option_name = 'pc_local_attempts_' . $user_id;
+			$attempts    = get_option( $option_name, false );
+			$now         = time();
+			if ( is_array( $attempts ) && (int) ( $attempts['locked_until'] ?? 0 ) > $now ) {
+				return 'locked';
+			}
+
+			if ( '' !== $passcode && wp_check_password( $passcode, $passcode_hash ) ) {
+				if ( false !== $attempts && ! delete_option( $option_name ) ) {
+					error_log( 'Plugin Controller: could not clear local login attempts.' );
+					return 'error';
+				}
+				return 'success';
+			}
+
+			$count = is_array( $attempts ) && (int) ( $attempts['expires'] ?? 0 ) > $now
+				? (int) ( $attempts['count'] ?? 0 ) + 1
+				: 1;
+			$state = array(
+				'count'        => $count,
+				'expires'      => 1 === $count ? $now + 15 * MINUTE_IN_SECONDS : (int) $attempts['expires'],
+				'locked_until' => $count >= 5 ? $now + 15 * MINUTE_IN_SECONDS : 0,
+			);
+			$saved = false === $attempts
+				? add_option( $option_name, $state, '', false )
+				: update_option( $option_name, $state, false );
+			if ( ! $saved ) {
+				error_log( 'Plugin Controller: could not save local login attempts.' );
+				return 'error';
+			}
+			return $count >= 5 ? 'locked' : 'invalid';
+		} finally {
+			$released = $wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
+			if ( '1' !== (string) $released ) {
+				error_log( 'Plugin Controller: could not release the local login lock.' );
+			}
+		}
 	}
 
 	/**
@@ -539,6 +601,10 @@ class PC_Plugin_Controller_Access {
 			<h2><?php esc_html_e( 'Log in', 'plugin-controller' ); ?></h2>
 			<?php if ( 'invalid' === $status ) : ?>
 				<p role="alert"><?php esc_html_e( 'Invalid username or passcode.', 'plugin-controller' ); ?></p>
+			<?php elseif ( 'locked' === $status ) : ?>
+				<p role="alert"><?php esc_html_e( 'Too many failed attempts. Please try again in 15 minutes.', 'plugin-controller' ); ?></p>
+			<?php elseif ( 'error' === $status ) : ?>
+				<p role="alert"><?php esc_html_e( 'Login is temporarily unavailable. Please try again later.', 'plugin-controller' ); ?></p>
 			<?php elseif ( 'logged_out' === $status ) : ?>
 				<p><?php esc_html_e( 'You have been logged out.', 'plugin-controller' ); ?></p>
 			<?php endif; ?>
