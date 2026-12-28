@@ -214,7 +214,7 @@ PC_Plugin_Controller_Access::register_plugin( 'rangering-quiz', 'Rangering Quiz'
 PC_Plugin_Controller_Access::register_plugin( 'other-plugin', 'Other Plugin', 'other_shortcode' );
 $expires = time() + 3600;
 $payload = "1|{$expires}";
-$_COOKIE['pc_local_auth'] = $payload . '|' . hash_hmac( 'sha256', $payload, wp_salt( 'auth' ) );
+$_COOKIE['pc_local_auth'] = $payload . '|' . hash_hmac( 'sha256', $payload . '|hash', wp_salt( 'auth' ) );
 $access = new PC_Plugin_Controller_Access();
 $_GET = array();
 $launcher = $access->render_app_launcher();

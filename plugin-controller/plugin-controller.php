@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Plugin Controller
  * Description:       Fælles admin-menu og indstillings-API til WordPress-plugins.
- * Version:           1.0.5
+ * Version:           1.0.7
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * Author:            Plugin Controller
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PC_PLUGIN_VERSION', '1.0.5' );
+define( 'PC_PLUGIN_VERSION', '1.0.7' );
 define( 'PC_PLUGIN_FILE', __FILE__ );
 define( 'PC_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PC_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -251,4 +251,23 @@ function pc_register_access_plugin( string $slug, string $title, string $shortco
  */
 function pc_local_user_can_access( string $slug ): bool {
 	return PC_Plugin_Controller_Access::user_can_access( $slug );
+}
+
+/**
+ * Returns a plugin's access settings for the authenticated local user.
+ *
+ * @param string $slug Plugin key.
+ * @return array<string, mixed>|null
+ */
+function pc_get_local_access_plugin_data( string $slug ): ?array {
+	return PC_Plugin_Controller_Access::get_user_plugin_data( $slug );
+}
+
+/**
+ * Returns configured local users without exposing their access credentials.
+ *
+ * @return array<int, string> User IDs and display names.
+ */
+function pc_get_local_access_users(): array {
+	return PC_Plugin_Controller_Access::get_local_users();
 }

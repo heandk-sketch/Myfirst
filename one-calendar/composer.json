@@ -1,0 +1,20 @@
+{
+    "name": "plugin-controller/one-calendar",
+    "description": "Shared one.com calendar for Plugin Controller",
+    "type": "wordpress-plugin",
+    "license": "GPL-2.0-or-later",
+    "require": {
+        "php": "^8.2",
+        "ext-sodium": "*",
+        "sabre/vobject": "^4.5"
+    },
+    "scripts": {
+        "test": [
+            "@php tests/calendar-test.php",
+            "node --test tests/calendar-scroll-test.js"
+        ]
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

@@ -1,0 +1,743 @@
+<?php
+/**
+ * Run with: php tests/calendar-test.php
+ */
+
+if ( 'cli' !== PHP_SAPI ) {
+	http_response_code( 403 );
+	exit;
+}
+
+define( 'ABSPATH', __DIR__ );
+define( 'CM_PLUGIN_DIR', dirname( __DIR__ ) . DIRECTORY_SEPARATOR );
+define( 'CM_PLUGIN_FILE', CM_PLUGIN_DIR . 'one-calendar.php' );
+define( 'CM_PLUGIN_VERSION', '0.3.0' );
+define( 'CM_MAIL_KEY', base64_encode( str_repeat( 'k', 32 ) ) );
+
+$cm_test_options = array( 'date_format' => 'Y-m-d', 'time_format' => 'H:i' );
+$cm_test_access = true;
+$cm_test_user = 1;
+$cm_test_ssl = true;
+$cm_test_requests = array();
+$cm_test_selections = array();
+$cm_test_users = array( 1 => 'User One', 2 => 'User Two' );
+
+class WP_Error {
+	private string $message;
+	public function __construct( string $code, string $message ) { $this->message = $message; }
+	public function get_error_message(): string { return $this->message; }
+}
+
+class WP_Post {
+	public function __construct( public string $post_content ) {}
+}
+
+function get_queried_object() { return $GLOBALS['cm_test_queried_object'] ?? null; }
+function is_admin(): bool { return $GLOBALS['cm_test_is_admin'] ?? false; }
+function has_shortcode( $content, $shortcode ): bool { return str_contains( $content, '[' . $shortcode . ']' ); }
+function nocache_headers(): void { $GLOBALS['cm_test_nocache_calls'] = ( $GLOBALS['cm_test_nocache_calls'] ?? 0 ) + 1; }
+function pc_local_user_can_access( $slug ): bool { return $GLOBALS['cm_test_access']; }
+function pc_get_local_access_user_id(): int { return $GLOBALS['cm_test_user']; }
+function pc_get_local_access_plugin_data( $slug ): ?array { return $GLOBALS['cm_test_selections'][ $GLOBALS['cm_test_user'] ] ?? null; }
+function pc_get_local_access_users(): array { return $GLOBALS['cm_test_users']; }
+function current_user_can( $capability ): bool { return $GLOBALS['cm_test_admin'] ?? true; }
+function is_ssl(): bool { return $GLOBALS['cm_test_ssl']; }
+function get_option( $name, $default = false ) { return $GLOBALS['cm_test_options'][ $name ] ?? $default; }
+function update_option( $name, $value, $autoload = null ): bool {
+	if ( ! empty( $GLOBALS['cm_test_fail_owner_save'] ) && str_starts_with( $name, 'cm_calendar_owner_' ) ) { return false; }
+	$GLOBALS['cm_test_options'][ $name ] = $value;
+	return true;
+}
+function delete_option( $name ): bool { unset( $GLOBALS['cm_test_options'][ $name ] ); return true; }
+function wp_parse_url( $url ) { return parse_url( $url ); }
+function is_email( $email ): bool { return false !== filter_var( $email, FILTER_VALIDATE_EMAIL ); }
+function check_admin_referer( $action ): void {
+	if ( ( $_POST['_wpnonce'] ?? '' ) !== $action ) {
+		throw new RuntimeException( 'bad nonce' );
+	}
+}
+function wp_unslash( $value ) { return $value; }
+function sanitize_text_field( $value ): string { return trim( preg_replace( '/[\r\n\t]+/', ' ', strip_tags( $value ) ) ); }
+function cm_test_query_url( string $url, array $add, array $remove ): string {
+	$parts = parse_url( $url );
+	parse_str( $parts['query'] ?? '', $query );
+	foreach ( $remove as $key ) { unset( $query[ $key ] ); }
+	$query = array_merge( $query, $add );
+	$base = isset( $parts['host'] ) ? ( $parts['scheme'] ?? 'https' ) . '://' . $parts['host'] : '';
+	$base .= $parts['path'] ?? '';
+	return $base . ( $query ? '?' . http_build_query( $query ) : '' ) . ( isset( $parts['fragment'] ) ? '#' . $parts['fragment'] : '' );
+}
+function add_query_arg( $key, $value, $url ): string { return cm_test_query_url( $url, array( $key => $value ), array() ); }
+function remove_query_arg( $key, $url ): string { return cm_test_query_url( $url, array(), (array) $key ); }
+function is_wp_error( $value ): bool { return $value instanceof WP_Error; }
+function absint( $value ): int { return abs( (int) $value ); }
+function wp_remote_retrieve_response_code( $response ): int { return $response['status']; }
+function wp_remote_retrieve_body( $response ): string { return $response['body']; }
+function wp_remote_retrieve_header( $response, $name ): string { return $response['headers'][ strtolower( $name ) ] ?? ''; }
+function wp_safe_remote_request( $url, $args ): array {
+	$GLOBALS['cm_test_requests'][] = array( $url, $args );
+	if ( isset( $GLOBALS['cm_test_http_handler'] ) ) {
+		return $GLOBALS['cm_test_http_handler']( $url, $args );
+	}
+	return array( 'status' => $GLOBALS['cm_test_status'] ?? 207, 'body' => $GLOBALS['cm_test_xml'] );
+}
+function wp_enqueue_style( ...$args ): void {}
+function wp_enqueue_script( ...$args ): void { $GLOBALS['cm_test_scripts'][] = $args[0]; }
+function wp_salt( $scheme ): string { return 'test-salt'; }
+function wp_nonce_field( $action, $name = '_wpnonce', $referer = true, $echo = true ): string { return '<input type="hidden" name="' . esc_attr( $name ) . '" value="' . esc_attr( $action ) . '" />'; }
+function selected( $value, $current, $echo = true ): string { return $value === $current ? ' selected="selected"' : ''; }
+function plugins_url( $path, $file ): string { return $path; }
+function esc_url( $value ): string { return esc_attr( $value ); }
+function home_url( $path ): string { return 'https://example.test' . $path; }
+function wp_validate_redirect( $url, $fallback ): string { return str_starts_with( $url, '/' ) && ! str_starts_with( $url, '//' ) ? $url : $fallback; }
+function esc_html__( $text, $domain ): string { return htmlspecialchars( $text, ENT_QUOTES, 'UTF-8' ); }
+function esc_html( $text ): string { return htmlspecialchars( $text, ENT_QUOTES, 'UTF-8' ); }
+function esc_attr( $text ): string { return htmlspecialchars( $text, ENT_QUOTES, 'UTF-8' ); }
+function esc_attr__( $text, $domain ): string { return esc_attr( $text ); }
+function __( $text, $domain ): string { return $text; }
+function wp_die( $message, $title = '', $args = array() ): void { throw new RuntimeException( $message ); }
+function wp_safe_redirect( $url ): void { $GLOBALS['cm_test_last_redirect'] = $url; throw new RuntimeException( 'redirect' ); }
+function admin_url( $path ): string { return $path; }
+function wp_timezone(): DateTimeZone { return new DateTimeZone( 'Europe/Copenhagen' ); }
+function wp_date( $format, $time, $timezone = null ): string { return ( new DateTimeImmutable( '@' . $time ) )->setTimezone( $timezone )->format( $format ); }
+
+require_once CM_PLUGIN_DIR . 'vendor' . DIRECTORY_SEPARATOR . 'autoload.php';
+require_once CM_PLUGIN_DIR . 'includes' . DIRECTORY_SEPARATOR . 'class-one-calendar.php';
+
+function cm_test_assert( bool $condition, string $message ): void {
+	if ( ! $condition ) {
+		throw new RuntimeException( $message );
+	}
+}
+
+function cm_test_calendar_dom( string $html ): DOMXPath {
+	$document = new DOMDocument();
+	$previous = libxml_use_internal_errors( true );
+	$document->loadHTML( '<?xml encoding="UTF-8">' . $html );
+	libxml_clear_errors();
+	libxml_use_internal_errors( $previous );
+	return new DOMXPath( $document );
+}
+
+function cm_test_result( callable $action, string $expected ): void {
+	try {
+		$action();
+		throw new RuntimeException( 'Action unexpectedly returned.' );
+	} catch ( RuntimeException $exception ) {
+		cm_test_assert( $expected === $exception->getMessage(), 'Unexpected action result: ' . $exception->getMessage() );
+	}
+}
+
+function cm_test_save( CM_Calendar $calendar, string $email, string $url, string $password, string $operation = 'save' ): void {
+	$_POST = array( '_wpnonce' => 'cm_save_calendar', 'cm_email' => $email, 'cm_url' => $url, 'cm_password' => $password, 'cm_operation' => $operation );
+	try {
+		$calendar->save_account();
+		throw new RuntimeException( 'Save unexpectedly returned.' );
+	} catch ( RuntimeException $exception ) {
+		cm_test_assert( 'redirect' === $exception->getMessage(), 'Save failed: ' . $exception->getMessage() );
+	}
+}
+
+$calendar = new CM_Calendar();
+$cm_test_queried_object = new WP_Post( '[unrelated]' );
+$calendar->disable_cache();
+cm_test_assert( ! defined( 'DONOTCACHEPAGE' ) && empty( $cm_test_nocache_calls ), 'Unrelated pages must not disable caching.' );
+$cm_test_queried_object = new WP_Post( '[controller_calendar]' );
+$cm_test_is_admin = true;
+$calendar->disable_cache();
+cm_test_assert( ! defined( 'DONOTCACHEPAGE' ) && empty( $cm_test_nocache_calls ), 'Admin requests must not disable caching.' );
+$cm_test_is_admin = false;
+$calendar->disable_cache();
+cm_test_assert( defined( 'DONOTCACHEPAGE' ) && DONOTCACHEPAGE && 1 === $cm_test_nocache_calls, 'Calendar pages must disable compatible page caches.' );
+$cm_test_queried_object = new WP_Post( '[plugin_controller_apps]' );
+$calendar->disable_cache();
+cm_test_assert( 2 === $cm_test_nocache_calls, 'Launcher and app-route pages must receive no-cache headers.' );
+$url = 'https://caldav.one.com/calendars/users/user@example.com/calendar';
+cm_test_save( $calendar, 'user@example.com', $url, 'example password' );
+$account = $cm_test_options['cm_one_calendar'];
+cm_test_assert( ! str_contains( $account['password'], 'example password' ), 'Password must be encrypted.' );
+cm_test_save( $calendar, 'user@example.com', $url, '' );
+cm_test_assert( $account['password'] === $cm_test_options['cm_one_calendar']['password'], 'Blank password must preserve credentials.' );
+$_POST = array( '_wpnonce' => 'cm_save_calendar', 'cm_email' => 'another@example.com', 'cm_url' => $url, 'cm_password' => '', 'cm_operation' => 'save' );
+try {
+	$calendar->save_account();
+	throw new RuntimeException( 'Changing account without password succeeded.' );
+} catch ( RuntimeException $exception ) {
+	cm_test_assert( 'Changing account without password succeeded.' !== $exception->getMessage() && 'redirect' !== $exception->getMessage(), 'Changing account must require a password.' );
+}
+cm_test_assert( $account === $cm_test_options['cm_one_calendar'], 'Rejected changes must not alter saved credentials.' );
+
+$account_id_method = new ReflectionMethod( CM_Calendar::class, 'account_id' );
+$account_id = $account_id_method->invoke( null, $account );
+$entry = array( 'user_id' => 1, 'plugins' => array( 'controller-calendar' ), 'plugin_data' => array() );
+$_POST = array();
+cm_test_assert( is_wp_error( $calendar->validate_access_entry( $entry, 1 ) ), 'Existing grants must require an explicit account selection.' );
+$_POST['cm_calendar_selection'][1] = 'invalid';
+cm_test_assert( is_wp_error( $calendar->validate_access_entry( $entry, 1 ) ), 'Invalid calendar selection must be rejected.' );
+$_POST['cm_calendar_selection'][1] = $account_id;
+$selected = $calendar->validate_access_entry( $entry, 1 );
+cm_test_assert( ! is_wp_error( $selected ) && $account_id === $selected['plugin_data']['controller-calendar']['account_id'], 'Explicit selection must be saved.' );
+cm_test_assert( false === $selected['plugin_data']['controller-calendar']['can_create'], 'Calendar access must not grant event creation by default.' );
+$_POST['cm_calendar_create'][1] = '1';
+$selected_creator = $calendar->validate_access_entry( $entry, 1 );
+cm_test_assert( true === $selected_creator['plugin_data']['controller-calendar']['can_create'], 'Event creation must require an explicit grant.' );
+unset( $_POST['cm_calendar_create'] );
+$entry['user_id'] = 2;
+$selected_second = $calendar->validate_access_entry( $entry, 1 );
+cm_test_assert( ! is_wp_error( $selected_second ) && $selected['plugin_data'] === $selected_second['plugin_data'], 'Two users may select the same calendar.' );
+$_POST['cm_calendar_original_user'][1] = 1;
+$_POST['cm_calendar_original_selection'][1] = $account_id;
+cm_test_assert( is_wp_error( $calendar->validate_access_entry( $entry, 1 ) ), 'A changed user must not inherit a slot selection.' );
+$selected['plugins'] = array();
+$revoked = $calendar->validate_access_entry( $selected, 1 );
+cm_test_assert( ! isset( $revoked['plugin_data']['controller-calendar'] ), 'Revoking Calendar access must clear its selection.' );
+$cm_test_selections = array( 1 => array( 'account_id' => $account_id ), 2 => array( 'account_id' => $account_id ) );
+
+$_POST = array(
+	'_wpnonce' => 'cm_save_owner_colors',
+	'cm_owner_colors' => array( 'everyone' => '#123456', 'user-1' => '#b12233', 'user-2' => '#128855' ),
+);
+cm_test_result( array( $calendar, 'save_owner_colors' ), 'redirect' );
+cm_test_assert( '#123456' === $cm_test_options['cm_calendar_owner_colors']['everyone'] && '#b12233' === $cm_test_options['cm_calendar_owner_colors']['user-1'], 'Admin-selected owner colours must be saved.' );
+$_POST['cm_owner_colors']['user-1'] = '#abc;url(test)';
+cm_test_result( array( $calendar, 'save_owner_colors' ), 'Choose a valid colour for each owner.' );
+cm_test_assert( '#b12233' === $cm_test_options['cm_calendar_owner_colors']['user-1'], 'Invalid colours must not change saved colours.' );
+$cm_test_admin = false;
+cm_test_result( array( $calendar, 'save_owner_colors' ), 'Administrator access over HTTPS is required.' );
+$cm_test_admin = true;
+$_POST['_wpnonce'] = 'wrong';
+cm_test_result( array( $calendar, 'save_owner_colors' ), 'bad nonce' );
+
+$valid_url = new ReflectionMethod( CM_Calendar::class, 'valid_url' );
+foreach ( array( 'http://caldav.one.com/a', 'https://caldav.one.com.evil.example/a', 'https://evil.example/a', 'https://user@caldav.one.com/a', 'https://caldav.one.com:8443/a', 'https://caldav.one.com/a?redirect=1' ) as $bad_url ) {
+	cm_test_assert( ! $valid_url->invoke( null, $bad_url ), 'Unsafe calendar URL was accepted.' );
+}
+cm_test_assert( $valid_url->invoke( null, $url ), 'Valid one.com calendar URL was rejected.' );
+$resource_method = new ReflectionMethod( CM_Calendar::class, 'resource_url' );
+cm_test_assert( $url . '/event.ics' === $resource_method->invoke( null, $url, 'event.ics' ), 'Relative resource names must resolve inside the selected calendar.' );
+cm_test_assert( '' !== $resource_method->invoke( null, $url, str_replace( '@', '%40', wp_parse_url( $url )['path'] ) . '/event.ics' ), 'Encoded account names in DAV hrefs must be supported.' );
+foreach ( array( 'https://evil.example/event.ics', '//evil.example/event.ics', '/other/event.ics', wp_parse_url( $url )['path'] . '/%2e%2e/other.ics', wp_parse_url( $url )['path'] . '/name%2fother.ics', wp_parse_url( $url )['path'] . '/name%00.ics' ) as $bad_href ) {
+	cm_test_assert( '' === $resource_method->invoke( null, $url, $bad_href ), 'Unsafe DAV resource href must be rejected.' );
+}
+
+$events_method = new ReflectionMethod( CM_Calendar::class, 'events' );
+$start = new DateTimeImmutable( '2026-03-27T00:00:00Z' );
+$end = new DateTimeImmutable( '2026-04-04T00:00:00Z' );
+$ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\nBEGIN:VEVENT\r\nUID:recurring\r\nDTSTART;TZID=Europe/Copenhagen:20260328T100000\r\nDTEND;TZID=Europe/Copenhagen:20260328T110000\r\nRRULE:FREQ=DAILY;COUNT=4\r\nEXDATE;TZID=Europe/Copenhagen:20260329T100000\r\nSUMMARY:Daily meeting\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:all-day\r\nDTSTART;VALUE=DATE:20260330\r\nDTEND;VALUE=DATE:20260331\r\nSUMMARY:All day\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+$events = $events_method->invoke( null, array( $ics ), $start, $end );
+cm_test_assert( 4 === count( $events ), 'Recurring and all-day events must be expanded; exclusions respected.' );
+cm_test_assert( $events[1]['all_day'] && 'All day' === $events[1]['title'], 'All-day events must retain their date.' );
+cm_test_assert( '10:00' === $events[2]['start']->setTimezone( wp_timezone() )->format( 'H:i' ), 'Recurring events must retain local time across daylight saving.' );
+cm_test_assert( 'recurring' === $events[0]['uid'] && 'recurring' === $events[2]['uid'] && 'recurring' === $events[3]['uid'], 'Recurring instances must retain the series UID for owner assignments.' );
+$end_of_day = $events_method->invoke( null, array( $ics ), new DateTimeImmutable( '2026-03-30T22:30:00Z' ), new DateTimeImmutable( '2026-03-31T23:00:00Z' ) );
+cm_test_assert( ! in_array( 'All day', array_column( $end_of_day, 'title' ), true ), 'Ended all-day events must respect the local timezone.' );
+
+$future = ( new DateTimeImmutable( 'now', new DateTimeZone( 'UTC' ) ) )->modify( '+1 day' );
+$ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\nBEGIN:VEVENT\r\nUID:test\r\nDTSTART:" . $future->format( 'Ymd\THis\Z' ) . "\r\nDTEND:" . $future->modify( '+1 hour' )->format( 'Ymd\THis\Z' ) . "\r\nSUMMARY:<script>Event</script>\r\nLOCATION:<script>Place</script>\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+$cm_test_xml = '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:propstat><d:prop><c:calendar-data>' . htmlspecialchars( $ics, ENT_XML1, 'UTF-8' ) . '</c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>';
+$_GET = array( 'cm_month' => $future->setTimezone( wp_timezone() )->format( 'Y-m' ) );
+$cm_test_selections[1] = null;
+cm_test_assert( str_contains( $calendar->render_calendar(), 'select your calendar account' ) && empty( $cm_test_requests ), 'Old grants must not fetch events before explicit selection.' );
+$cm_test_selections[1] = array( 'account_id' => 'invalid' );
+cm_test_assert( str_contains( $calendar->render_calendar(), 'select your calendar account' ) && empty( $cm_test_requests ), 'Invalid selections must not fetch events.' );
+$cm_test_selections[1] = array( 'account_id' => $account_id );
+$html = $calendar->render_calendar();
+cm_test_assert( str_contains( $html, '&lt;script&gt;Event&lt;/script&gt;' ) && str_contains( $html, '&lt;script&gt;Place&lt;/script&gt;' ) && ! str_contains( $html, '<script>' ), 'Calendar data must be escaped.' );
+cm_test_assert( $url === $cm_test_requests[0][0] && 'REPORT' === $cm_test_requests[0][1]['method'] && 0 === $cm_test_requests[0][1]['redirection'], 'Calendar fetch must use read-only REPORT without redirects.' );
+
+$cm_test_requests = array();
+$saved_xml = $cm_test_xml;
+$_GET = array();
+$html = $calendar->render_calendar();
+$current_month = ( new DateTimeImmutable( 'now', wp_timezone() ) )->format( 'Y-m' );
+cm_test_assert( str_contains( $html, 'name="cm_month"' ) && str_contains( $html, 'value="' . $current_month . '"' ), 'Without a selection the current local month must be displayed.' );
+$today = ( new DateTimeImmutable( 'now', wp_timezone() ) )->format( 'Y-m-d' );
+$today_dom = cm_test_calendar_dom( $html );
+cm_test_assert( 1 === $today_dom->query( '//li[contains(@class, "cm-calendar__day--today") and @data-date="' . $today . '"]/time[@aria-current="date"]/span[contains(@class, "cm-calendar__today-label") and text()="Today"]' )->length, 'Today must be highlighted and labelled in the site timezone.' );
+cm_test_assert( str_contains( $html, 'data-cm-scroll-today' ) && in_array( 'controller-calendar-today', $cm_test_scripts ?? array(), true ), 'Opening the default month must enable scrolling to today.' );
+$cm_test_scripts = array();
+$_GET = array( 'cm_month' => $current_month );
+$manual_month_html = $calendar->render_calendar();
+cm_test_assert( str_contains( $manual_month_html, 'data-cm-scroll-today' ) && in_array( 'controller-calendar-today', $cm_test_scripts, true ) && str_contains( $manual_month_html, 'cm-calendar__today-label' ), 'Opening the current month explicitly must enable scrolling to today.' );
+$next_month = ( new DateTimeImmutable( 'first day of next month', wp_timezone() ) )->format( 'Y-m' );
+$_GET = array( 'cm_month' => $next_month, 'cm_month_nav' => 'previous' );
+cm_test_assert( str_contains( $calendar->render_calendar(), 'data-cm-scroll-today' ), 'Navigating to the current month must enable scrolling to today.' );
+$_GET = array( 'cm_month' => $next_month );
+cm_test_assert( ! str_contains( $calendar->render_calendar(), 'data-cm-scroll-today' ), 'A different month must not scroll to today.' );
+$cm_test_requests = array();
+$month_ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\nBEGIN:VEVENT\r\nUID:march\r\nDTSTART;TZID=Europe/Copenhagen:20930329T100000\r\nDTEND;TZID=Europe/Copenhagen:20930329T110000\r\nSUMMARY:March event\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:april\r\nDTSTART;TZID=Europe/Copenhagen:20930401T100000\r\nDTEND;TZID=Europe/Copenhagen:20930401T110000\r\nSUMMARY:April event\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:multi\r\nDTSTART;VALUE=DATE:20930228\r\nDTEND;VALUE=DATE:20930303\r\nSUMMARY:Trip\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:duration\r\nDTSTART;TZID=Europe/Copenhagen:20930328T230000\r\nDURATION:PT3H\r\nSUMMARY:Night event\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:single\r\nDTSTART;VALUE=DATE:20930315\r\nSUMMARY:Single day\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+$month_ics = str_replace( "END:VCALENDAR\r\n", "BEGIN:VEVENT\r\nUID:series\r\nDTSTART;TZID=Europe/Copenhagen:20930310T090000\r\nDTEND;TZID=Europe/Copenhagen:20930310T100000\r\nRRULE:FREQ=DAILY;COUNT=2\r\nSUMMARY:Repeating event\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n", $month_ics );
+$cm_test_xml = '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:propstat><d:prop><c:calendar-data>' . htmlspecialchars( $month_ics, ENT_XML1, 'UTF-8' ) . '</c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>';
+$_GET = array( 'cm_month' => '2093-03', 'pc_app' => 'controller-calendar', 'page_id' => '42', 'other' => array( 'test' => '<value>' ) );
+$_SERVER['REQUEST_URI'] = '/calendar/?pc_app=controller-calendar&cm_month=2093-03';
+$html = $calendar->render_calendar();
+cm_test_assert( str_contains( $html, 'March event' ) && ! str_contains( $html, 'April event' ), 'Only events overlapping the selected month should appear.' );
+cm_test_assert( str_contains( $html, 'data-cm-scroll-today' ) === ( '2093-03' === $current_month ), 'Scrolling to today must depend on the displayed month.' );
+$list = cm_test_calendar_dom( $html );
+cm_test_assert( 31 === $list->query( '//ol[contains(@class, "cm-calendar__days")]/li/time[@datetime]' )->length && '2093-03-01' === $list->evaluate( 'string(//ol[contains(@class, "cm-calendar__days")]/li[1]/time/@datetime)' ) && '2093-03-31' === $list->evaluate( 'string(//ol[contains(@class, "cm-calendar__days")]/li[last()]/time/@datetime)' ), 'Every date must appear once in chronological order.' );
+cm_test_assert( '1' === $list->evaluate( 'string(//li[@data-date="2093-03-01"]/time/span[1])' ) && 'Sunday' === $list->evaluate( 'string(//li[@data-date="2093-03-01"]/time/span[2])' ) && 'Monday' === $list->evaluate( 'string(//li[@data-date="2093-03-02"]/time/span[2])' ), 'Each date must show its number before the correct weekday.' );
+cm_test_assert( 1 === $list->query( '//li[@data-date="2093-03-07" and contains(@class, "cm-calendar__day--weekend") and contains(@class, "cm-calendar__day--empty")]' )->length && 1 === $list->query( '//li[@data-date="2093-03-29" and contains(@class, "cm-calendar__day--weekend")]/ul' )->length && 0 === $list->query( '//li[@data-date="2093-03-02" and contains(@class, "cm-calendar__day--weekend")]' )->length, 'Saturday and Sunday must be marked as weekends, with or without events, but weekdays must not.' );
+cm_test_assert( 1 === $list->query( '//li[@data-date="2093-03-04" and contains(@class, "cm-calendar__day--empty")]/span[contains(., "No events")]' )->length, 'Days without events must remain visible and be marked for compact styling.' );
+cm_test_assert( 0 === $list->query( '//li[@data-date="2093-03-29" and contains(@class, "cm-calendar__day--empty")]' )->length, 'Days with events must retain the regular row layout.' );
+cm_test_assert( 1 === $list->query( '//li[@data-date="2093-03-29"]//li[contains(., "March event")]' )->length, 'Event must appear on its local calendar date.' );
+cm_test_assert( 0 === $list->query( '//li[@data-date="2093-03-29"]/div[contains(@class, "cm-calendar__day-scroll")]' )->length, 'A day with two events must not have a scroll control.' );
+cm_test_assert( 2 === $list->query( '//li[@data-date="2093-03-29"]/ul/li[contains(@class, "cm-calendar__event")]' )->length, 'Multiple events on the same day must each be displayed.' );
+cm_test_assert( 1 === $list->query( '//li[@data-date="2093-03-29"]//li[contains(@class, "cm-calendar__event")]/details[not(@open)]/summary[contains(., "March event")]' )->length && 1 === $list->query( '//li[@data-date="2093-03-29"]//li[contains(., "March event")]/details/div/dl/div[dt="Owner"]' )->length, 'Events must start collapsed with a read-only owner field inside the details.' );
+cm_test_assert( 1 === $list->query( '//li[@data-date="2093-03-29"]//li[details/summary/strong="March event"]/details/div/div[contains(@class, "cm-calendar__event-popup-header") and @hidden]/button[@type="button" and text()="Close"]' )->length, 'The popup close control must be hidden in the inline fallback.' );
+cm_test_assert( 1 === $list->query( '//li[@data-date="2093-03-01"]//li[contains(., "Trip")]' )->length && 1 === $list->query( '//li[@data-date="2093-03-02"]//li[contains(., "Trip")]' )->length && 0 === $list->query( '//li[@data-date="2093-03-03"]//li[contains(., "Trip")]' )->length, 'All-day events must appear on every overlapping date but not their exclusive end date.' );
+cm_test_assert( '' !== $list->evaluate( 'string(//li[@data-date="2093-03-01"]//li[contains(., "Trip")]/@data-cm-continuation)' ) && $list->evaluate( 'string(//li[@data-date="2093-03-01"]//li[contains(., "Trip")]/@data-cm-continuation)' ) === $list->evaluate( 'string(//li[@data-date="2093-03-02"]//li[contains(., "Trip")]/@data-cm-continuation)' ), 'The same multi-day occurrence must share a connector key across dates.' );
+cm_test_assert( '' !== $list->evaluate( 'string(//li[@data-date="2093-03-28"]//li[contains(., "Night event")]/@data-cm-continuation)' ) && $list->evaluate( 'string(//li[@data-date="2093-03-28"]//li[contains(., "Night event")]/@data-cm-continuation)' ) === $list->evaluate( 'string(//li[@data-date="2093-03-29"]//li[contains(., "Night event")]/@data-cm-continuation)' ) && 0 === $list->query( '//li[contains(., "Repeating event") and @data-cm-continuation] | //li[contains(., "Single day") and @data-cm-continuation] | //li[contains(., "March event") and @data-cm-continuation]' )->length, 'Only occurrences crossing local date boundaries may have connectors.' );
+cm_test_assert( 1 === $list->query( '//li[@data-date="2093-03-28"]//li[contains(., "Night event") and contains(., "23:00")]' )->length && 1 === $list->query( '//li[@data-date="2093-03-29"]//li[contains(., "Night event") and contains(., "Continues")]' )->length, 'Duration events must continue across local midnight and daylight saving.' );
+cm_test_assert( 1 === $list->query( '//li[@data-date="2093-03-15"]//li[contains(., "Single day") and contains(., "All day")]' )->length && 0 === $list->query( '//li[@data-date="2093-03-16"]//li[contains(., "Single day")]' )->length, 'All-day events without an end must last one day.' );
+$trip_fields = '//li[@data-date="2093-03-01"]/ul/li[details/summary/strong="Trip"]/details/div/dl/div';
+cm_test_assert( '2093-02-28' === $list->evaluate( 'string(' . $trip_fields . '[dt="Start date"]/dd)' ) && '2093-03-02' === $list->evaluate( 'string(' . $trip_fields . '[dt="End date"]/dd)' ) && 0 === $list->query( $trip_fields . '[dt="Start time" or dt="End time"]' )->length && 'Not set' === $list->evaluate( 'string(' . $trip_fields . '[dt="Location (optional)"]/dd)' ), 'All-day details must show the inclusive date range and an empty location, without times.' );
+$night_fields = '//li[@data-date="2093-03-29"]/ul/li[details/summary/strong="Night event"]/details/div/dl/div';
+cm_test_assert( '2093-03-28' === $list->evaluate( 'string(' . $night_fields . '[dt="Start date"]/dd)' ) && '23:00' === $list->evaluate( 'string(' . $night_fields . '[dt="Start time"]/dd)' ) && '2093-03-29' === $list->evaluate( 'string(' . $night_fields . '[dt="End date"]/dd)' ) && '03:00' === $list->evaluate( 'string(' . $night_fields . '[dt="End time"]/dd)' ) && 'Night event' === $list->evaluate( 'string(' . $night_fields . '[dt="Title"]/dd)' ), 'Timed details must show the full event dates and local times across daylight saving.' );
+$list_method = new ReflectionMethod( CM_Calendar::class, 'month_list' );
+$scroll_events = array();
+foreach ( array( array( 22, 26 ), array( 23, 24 ), array( 24, 25 ), array( 24, 25 ), array( 25, 26 ), array( 25, 26 ), array( 25, 26 ) ) as $dates ) {
+	$scroll_events[] = array(
+		'start' => new DateTimeImmutable( '2093-03-' . $dates[0], wp_timezone() ),
+		'end' => new DateTimeImmutable( '2093-03-' . $dates[1], wp_timezone() ),
+		'all_day' => true,
+		'title' => 'Event',
+		'place' => '',
+	);
+}
+$scroll_list = cm_test_calendar_dom( $list_method->invoke( null, new DateTimeImmutable( '2093-03-01', wp_timezone() ), $scroll_events ) );
+cm_test_assert( 0 === $scroll_list->query( '//li[@data-date="2093-03-22" or @data-date="2093-03-23" or @data-date="2093-03-26"]/div[contains(@class, "cm-calendar__day-scroll")]' )->length && 2 === $scroll_list->query( '//li[@data-date="2093-03-24" or @data-date="2093-03-25"]/div[contains(@class, "cm-calendar__day-scroll") and @hidden]/input[@type="range" and @aria-label]' )->length, 'Only dates with three or more events may have a labelled scroll control.' );
+$truncated_list = $list_method->invoke( null, new DateTimeImmutable( '2093-03-01', wp_timezone() ), array(), true );
+cm_test_assert( str_contains( $truncated_list, 'No events shown' ), 'Days in a truncated list must not falsely claim to have no events.' );
+cm_test_assert( str_contains( $html, 'value="2093-03"' ) && str_contains( $html, 'name="pc_app" value="controller-calendar"' ) && str_contains( $html, 'name="other[test]" value="&lt;value&gt;"' ), 'Month form must preserve and escape page query parameters.' );
+cm_test_assert( 1 === $list->query( '//form[contains(@class, "cm-mail__month")]/label/input[@data-cm-auto-submit]' )->length && 1 === $list->query( '//form[contains(@class, "cm-mail__month")]/noscript/button[@value="show"]' )->length, 'Month selection must auto-submit with a no-JavaScript fallback.' );
+$body = $cm_test_requests[0][1]['body'];
+cm_test_assert( str_contains( $body, 'start="20930228T230000Z"' ) && str_contains( $body, 'end="20930331T220000Z"' ), 'The complete local month must be requested across daylight saving.' );
+cm_test_assert( 1 === $list->query( '//li[@data-date="2093-03-29"]//li[contains(., "March event") and contains(@style, "#c6def9")]' )->length, 'Unassigned events must be light blue.' );
+$key = hash( 'sha256', $account_id . "\0march" );
+$instance = ( new DateTimeImmutable( '2093-03-29 10:00', wp_timezone() ) )->format( 'U' );
+$signature = hash_hmac( 'sha256', $account_id . "\0" . $key . "\0" . $instance . "\0" . '2093-03-29', wp_salt( 'auth' ) );
+$cm_test_selections[1]['can_create'] = true;
+$cm_test_selections[2]['can_create'] = true;
+$_POST = array(
+	'_wpnonce' => 'cm_assign_event_owner_1',
+	'cm_event_key' => $key,
+	'cm_event_signature' => $signature,
+	'cm_event_owner' => 'user-1',
+	'cm_return' => '/calendar/?pc_app=controller-calendar&cm_month=2093-03',
+	'cm_date' => '2093-03-29',
+	'cm_instance' => $instance,
+);
+cm_test_result( array( $calendar, 'assign_event_owner' ), 'redirect' );
+cm_test_assert( 'user-1' === $cm_test_options[ 'cm_calendar_owner_' . $key ] && str_ends_with( $cm_test_last_redirect, '#cm-event-' . $key . '-2093-03-29-' . $instance ), 'An authorized local user must be able to save an owner and return to the specific event.' );
+$owned = cm_test_calendar_dom( $calendar->render_calendar() );
+cm_test_assert( 1 === $owned->query( '//li[@data-date="2093-03-29"]//li[contains(., "March event") and contains(., "User One") and contains(@style, "#b12233")]' )->length, 'Saved owner name and colour must appear on the event.' );
+$first_post = $_POST;
+$_POST['cm_event_key'] = hash( 'sha256', $account_id . "\0duration" );
+$_POST['cm_instance'] = ( new DateTimeImmutable( '2093-03-28 23:00', wp_timezone() ) )->format( 'U' );
+$_POST['cm_event_signature'] = hash_hmac( 'sha256', $account_id . "\0" . $_POST['cm_event_key'] . "\0" . $_POST['cm_instance'] . "\0" . $_POST['cm_date'], wp_salt( 'auth' ) );
+$_POST['cm_event_owner'] = 'user-2';
+cm_test_result( array( $calendar, 'assign_event_owner' ), 'redirect' );
+$owned = cm_test_calendar_dom( $calendar->render_calendar() );
+cm_test_assert( 1 === $owned->query( '//li[@data-date="2093-03-29"]//li[contains(., "March event") and contains(., "User One") and contains(@style, "#b12233")]' )->length && 1 === $owned->query( '//li[@data-date="2093-03-29"]//li[contains(., "Night event") and contains(., "User Two") and contains(@style, "#128855")]' )->length, 'Events on the same day must retain separate owners and colours.' );
+unset( $cm_test_users[2] );
+$former_owner = cm_test_calendar_dom( $calendar->render_calendar() );
+cm_test_assert( 1 === $former_owner->query( '//li[@data-date="2093-03-29"]//li[contains(., "Night event") and contains(., "Owner no longer available")]' )->length, 'Removed local users must not be silently shown as unassigned.' );
+$cm_test_users[2] = 'User Two';
+$_POST['cm_event_key'] = hash( 'sha256', $account_id . "\0series" );
+$_POST['cm_instance'] = ( new DateTimeImmutable( '2093-03-10 09:00', wp_timezone() ) )->format( 'U' );
+$_POST['cm_date'] = '2093-03-10';
+$_POST['cm_event_signature'] = hash_hmac( 'sha256', $account_id . "\0" . $_POST['cm_event_key'] . "\0" . $_POST['cm_instance'] . "\0" . $_POST['cm_date'], wp_salt( 'auth' ) );
+cm_test_result( array( $calendar, 'assign_event_owner' ), 'redirect' );
+$owned = cm_test_calendar_dom( $calendar->render_calendar() );
+cm_test_assert( 2 === $owned->query( '//li[@data-date="2093-03-10" or @data-date="2093-03-11"]//li[contains(., "Repeating event") and contains(., "User Two") and contains(@style, "#128855")]' )->length, 'Changing one occurrence must update the entire series.' );
+$_POST = $first_post;
+$_POST['cm_event_owner'] = 'everyone';
+$_POST['cm_event_signature'] = str_repeat( '0', 64 );
+cm_test_result( array( $calendar, 'assign_event_owner' ), 'Invalid event or owner selection.' );
+cm_test_assert( 'user-1' === $cm_test_options[ 'cm_calendar_owner_' . $key ], 'Tampered event tokens must not change the owner.' );
+$_POST['cm_event_signature'] = $signature;
+$_POST['cm_event_owner'] = 'user-999';
+cm_test_result( array( $calendar, 'assign_event_owner' ), 'Invalid event or owner selection.' );
+$_POST['cm_event_owner'] = 'everyone';
+$_POST['_wpnonce'] = 'wrong';
+cm_test_result( array( $calendar, 'assign_event_owner' ), 'bad nonce' );
+$_POST['_wpnonce'] = 'cm_assign_event_owner_1';
+$cm_test_ssl = false;
+cm_test_result( array( $calendar, 'assign_event_owner' ), 'You do not have access to this calendar.' );
+$cm_test_ssl = true;
+$cm_test_access = false;
+cm_test_result( array( $calendar, 'assign_event_owner' ), 'You do not have access to this calendar.' );
+$cm_test_access = true;
+$cm_test_selections[1] = null;
+cm_test_result( array( $calendar, 'assign_event_owner' ), 'You do not have access to this calendar.' );
+$cm_test_selections[1] = array( 'account_id' => $account_id, 'can_create' => true );
+$original_account = $cm_test_options['cm_one_calendar'];
+$cm_test_options['cm_one_calendar']['id'] = str_repeat( 'f', 64 );
+$cm_test_selections[1] = array( 'account_id' => $account_id_method->invoke( null, $cm_test_options['cm_one_calendar'] ), 'can_create' => true );
+cm_test_result( array( $calendar, 'assign_event_owner' ), 'Invalid event or owner selection.' );
+$cm_test_options['cm_one_calendar'] = $original_account;
+$cm_test_selections[1] = array( 'account_id' => $account_id, 'can_create' => true );
+$cm_test_user = 2;
+$_POST['_wpnonce'] = 'cm_assign_event_owner_2';
+cm_test_result( array( $calendar, 'assign_event_owner' ), 'redirect' );
+$owned = cm_test_calendar_dom( $calendar->render_calendar() );
+cm_test_assert( 1 === $owned->query( '//li[@data-date="2093-03-29"]//li[contains(., "March event") and contains(., "Everybody") and contains(@style, "#123456")]' )->length, 'Another calendar user must be able to assign Everybody with its configured colour.' );
+$_POST['cm_event_owner'] = '';
+$_POST['cm_return'] = 'https://evil.example/';
+unset( $_POST['cm_instance'] );
+cm_test_result( array( $calendar, 'assign_event_owner' ), 'Invalid event or owner selection.' );
+$_POST['cm_instance'] = $instance;
+cm_test_result( array( $calendar, 'assign_event_owner' ), 'redirect' );
+cm_test_assert( ! isset( $cm_test_options[ 'cm_calendar_owner_' . $key ] ) && str_starts_with( $cm_test_last_redirect, 'https://example.test/' ), 'Removing the owner must clear it and reject an external redirect.' );
+$cm_test_user = 1;
+$_GET['cm_month_nav'] = 'next';
+$html = $calendar->render_calendar();
+cm_test_assert( str_contains( $html, 'April event' ) && ! str_contains( $html, 'March event' ) && str_contains( $html, 'value="2093-04"' ), 'Next navigation must display the next month.' );
+$_GET['cm_month'] = '2093-01';
+$_GET['cm_month_nav'] = 'previous';
+$html = $calendar->render_calendar();
+cm_test_assert( str_contains( $html, 'value="2092-12"' ) && str_contains( $html, 'No events in this month.' ) && 31 === cm_test_calendar_dom( $html )->query( '//ol[contains(@class, "cm-calendar__days")]/li/time[@datetime]' )->length, 'Previous navigation must cross the year boundary and show every day of an empty month.' );
+$_GET = array( 'cm_month' => '2024-02' );
+$leap_list = cm_test_calendar_dom( $calendar->render_calendar() );
+cm_test_assert( 29 === $leap_list->query( '//ol[contains(@class, "cm-calendar__days")]/li/time[@datetime]' )->length && 1 === $leap_list->query( '//li[@data-date="2024-02-29"]/time[@datetime="2024-02-29"]' )->length, 'Leap day must appear in the list.' );
+$cm_test_requests = array();
+foreach ( array( '2093-13', '2093-00', '0000-01', '9999-12', '2093-03<script>', array( '2093-03' ) ) as $bad_month ) {
+	$_GET = array( 'cm_month' => $bad_month );
+	cm_test_assert( str_contains( $calendar->render_calendar(), 'Choose a valid month' ) && empty( $cm_test_requests ), 'Invalid month must be rejected before requesting the calendar.' );
+}
+$_GET = array( 'cm_month' => '2093-03', 'cm_month_nav' => array( 'next' ) );
+cm_test_assert( str_contains( $calendar->render_calendar(), 'Invalid calendar navigation' ) && empty( $cm_test_requests ), 'Invalid navigation must be rejected before requesting the calendar.' );
+$_GET = array( 'cm_month' => $future->setTimezone( wp_timezone() )->format( 'Y-m' ) );
+$cm_test_xml = $saved_xml;
+
+$cm_test_requests = array();
+$cm_test_user = 2;
+cm_test_assert( str_contains( $calendar->render_calendar(), '&lt;script&gt;Event&lt;/script&gt;' ), 'Both authorized users should see the shared calendar.' );
+$cm_test_requests = array();
+$cm_test_access = false;
+cm_test_assert( str_contains( $calendar->render_calendar(), 'do not have access' ) && empty( $cm_test_requests ), 'Unauthorized user must not connect.' );
+$cm_test_access = true;
+$cm_test_ssl = false;
+cm_test_assert( str_contains( $calendar->render_calendar(), 'HTTPS is required' ) && empty( $cm_test_requests ), 'HTTP calendar access must fail.' );
+$cm_test_ssl = true;
+
+$cm_test_xml = '<!DOCTYPE x [<!ENTITY x SYSTEM "file:///test">]><d:multistatus xmlns:d="DAV:"/>';
+cm_test_assert( str_contains( $calendar->render_calendar(), 'Could not open' ), 'XML external entity payload must be rejected.' );
+cm_test_save( $calendar, 'user@example.com', $url, 'new password' );
+cm_test_assert( $account_id === $account_id_method->invoke( null, $cm_test_options['cm_one_calendar'] ), 'Changing the password must preserve selections for the same account.' );
+$changed_account = $cm_test_options['cm_one_calendar'];
+$changed_account['url'] = 'https://caldav.one.com/calendar/another';
+cm_test_assert( $account_id !== $account_id_method->invoke( null, $changed_account ), 'A changed calendar URL must not keep the same identity.' );
+$cm_test_options['cm_one_calendar']['url'] = 'https://evil.example/calendar';
+$cm_test_requests = array();
+cm_test_assert( str_contains( $calendar->render_calendar(), 'select your calendar account' ) && empty( $cm_test_requests ), 'Tampered URL must never receive credentials.' );
+cm_test_save( $calendar, '', '', '', 'delete' );
+cm_test_assert( ! isset( $cm_test_options['cm_one_calendar'] ), 'Calendar credentials must be deletable.' );
+cm_test_assert( is_wp_error( $calendar->validate_access_entry( $entry, 1 ) ), 'A missing account must not be selectable.' );
+cm_test_save( $calendar, 'user@example.com', $url, 'example password' );
+cm_test_assert( $account_id !== $account_id_method->invoke( null, $cm_test_options['cm_one_calendar'] ), 'Recreating an account must require new selections.' );
+$cm_test_requests = array();
+cm_test_assert( str_contains( $calendar->render_calendar(), 'select your calendar account' ) && empty( $cm_test_requests ), 'An old selection must not access a recreated account.' );
+cm_test_save( $calendar, 'another@example.com', $url, 'example password' );
+cm_test_assert( $account_id !== $account_id_method->invoke( null, $cm_test_options['cm_one_calendar'] ), 'A replacement account must require new selections.' );
+
+$account_id = $account_id_method->invoke( null, $cm_test_options['cm_one_calendar'] );
+$cm_test_user = 1;
+$cm_test_access = true;
+$cm_test_ssl = true;
+$cm_test_selections[1] = array( 'account_id' => $account_id, 'can_create' => true );
+$_COOKIE['pc_local_auth'] = 'test-local-session';
+$cm_test_xml = $saved_xml;
+$_GET = array( 'cm_month' => '2026-03' );
+$cm_test_selections[1]['can_create'] = false;
+$readonly_html = $calendar->render_calendar();
+cm_test_assert( ! str_contains( $readonly_html, 'name="cm_title"' ) && ! str_contains( $readonly_html, 'data-cm-create-date' ), 'Read-only users must not see creation controls.' );
+$cm_test_selections[1]['can_create'] = true;
+$creation_form = cm_test_calendar_dom( $calendar->render_calendar() );
+cm_test_assert( 1 === $creation_form->query( '//form[input[@name="action" and @value="cm_create_event"]]/input[@name="cm_create_token"]' )->length && 1 === $creation_form->query( '//form//select[@name="cm_event_owner"]/option[@value="user-2"]' )->length, 'Creators must receive a session-bound form with owner choices.' );
+cm_test_assert( 1 === $creation_form->query( '//form//input[@name="cm_all_day" and @checked]' )->length, 'New events must default to all-day.' );
+cm_test_assert( 1 === $creation_form->query( '//details[@id="cm-calendar-create"]/button[@type="button" and @hidden and contains(@class, "cm-calendar__create-close")]' )->length, 'The creation popup must have a close button hidden in the no-JavaScript fallback.' );
+cm_test_assert( 2 === $creation_form->query( '//input[@name="cm_all_day"]/following-sibling::label[contains(@class, "cm-calendar__create-time")]/input[@type="time"]' )->length, 'Time fields must follow the all-day control so they can be hidden without JavaScript.' );
+cm_test_assert( 31 === $creation_form->query( '//li/time/a[@data-cm-create-date]' )->length && str_contains( $creation_form->evaluate( 'string(//a[@data-cm-create-date="2026-03-15"]/@href)' ), 'cm_create_date=2026-03-15#cm-calendar-create' ), 'Each date must link to the creation form, including without JavaScript.' );
+cm_test_assert( 1 === $creation_form->query( '//li[@data-date="2026-03-15"]/time/a/span[contains(@class, "cm-calendar__number")]' )->length && 1 === $creation_form->query( '//li[@data-date="2026-03-15"]/time/span[contains(@class, "cm-calendar__weekday")]' )->length, 'Only the date control, not the whole date row, must open the creation form.' );
+$_GET['cm_create_date'] = '2026-03-15';
+$chosen_date_form = cm_test_calendar_dom( $calendar->render_calendar() );
+cm_test_assert( 1 === $chosen_date_form->query( '//details[@id="cm-calendar-create" and @open]//input[@name="cm_start_date" and @value="2026-03-15"]' )->length && 1 === $chosen_date_form->query( '//details[@id="cm-calendar-create"]//input[@name="cm_end_date" and @value="2026-03-15"]' )->length && 0 === $chosen_date_form->query( '//form[contains(@class, "cm-mail__month")]//input[@name="cm_create_date"]' )->length, 'Selecting a date must open the form with both dates set and must not affect month navigation.' );
+cm_test_assert( 1 === $chosen_date_form->query( '//li[@data-date="2026-03-15"]/details[@id="cm-calendar-create" and @open]' )->length, 'Without JavaScript the selected day must contain the open creation form.' );
+$_GET['cm_create_date'] = '2026-04-01';
+cm_test_assert( str_contains( $calendar->render_calendar(), 'Choose a valid date in the displayed month.' ), 'Dates outside the displayed month must be rejected.' );
+$_GET = array( 'cm_month' => '2026-03' );
+$token_method = new ReflectionMethod( CM_Calendar::class, 'creation_token' );
+$request_id = str_repeat( 'a', 32 );
+$_POST = array(
+	'_wpnonce' => 'cm_create_event_1',
+	'cm_request_id' => $request_id,
+	'cm_create_token' => $token_method->invoke( null, $account_id, $request_id ),
+	'cm_title' => 'Meeting, planning; review',
+	'cm_location' => 'Room 1',
+	'cm_start_date' => '2026-03-28',
+	'cm_end_date' => '2026-03-28',
+	'cm_start_time' => '10:00',
+	'cm_end_time' => '11:00',
+	'cm_event_owner' => 'user-2',
+	'cm_return' => '/calendar/',
+);
+$create_post = $_POST;
+$cm_test_requests = array();
+$cm_test_selections[1]['can_create'] = false;
+cm_test_result( array( $calendar, 'create_event' ), 'You do not have permission to create calendar events.' );
+cm_test_assert( empty( $cm_test_requests ), 'Read-only users must not write to one.com.' );
+$cm_test_selections[1]['can_create'] = true;
+$cm_test_ssl = false;
+cm_test_result( array( $calendar, 'create_event' ), 'You do not have permission to create calendar events.' );
+$cm_test_ssl = true;
+$cm_test_access = false;
+cm_test_result( array( $calendar, 'create_event' ), 'You do not have permission to create calendar events.' );
+$cm_test_access = true;
+$cm_test_selections[1]['account_id'] = 'another-account';
+cm_test_result( array( $calendar, 'create_event' ), 'You do not have permission to create calendar events.' );
+$cm_test_selections[1]['account_id'] = $account_id;
+cm_test_assert( empty( $cm_test_requests ), 'Insecure, revoked or mismatched access must never send a write.' );
+$_POST['cm_create_token'] = 'invalid';
+cm_test_result( array( $calendar, 'create_event' ), 'The event form has expired. Reload the calendar and try again.' );
+cm_test_assert( empty( $cm_test_requests ), 'Invalid session-bound tokens must not write to one.com.' );
+$_POST = $create_post;
+$_POST['_wpnonce'] = 'invalid';
+cm_test_result( array( $calendar, 'create_event' ), 'bad nonce' );
+$_POST = $create_post;
+$_POST['cm_event_owner'] = 'user-999';
+cm_test_result( array( $calendar, 'create_event' ), 'Enter a valid title, location and owner.' );
+$_POST = $create_post;
+$_POST['cm_event_owner'] = array( 'user-2' );
+cm_test_result( array( $calendar, 'create_event' ), 'Invalid event details.' );
+$_POST = $create_post;
+$_COOKIE['pc_local_auth'] = 'another-session';
+cm_test_result( array( $calendar, 'create_event' ), 'The event form has expired. Reload the calendar and try again.' );
+$_COOKIE['pc_local_auth'] = 'test-local-session';
+$_POST = $create_post;
+$_POST['cm_start_date'] = '2026-03-29';
+$_POST['cm_end_date'] = '2026-03-29';
+$_POST['cm_start_time'] = '02:30';
+cm_test_result( array( $calendar, 'create_event' ), 'Enter valid start and end dates and times. Ambiguous or nonexistent daylight-saving times are not supported.' );
+cm_test_assert( empty( $cm_test_requests ), 'Nonexistent local times must not be written.' );
+$_POST = $create_post;
+$_POST['cm_start_date'] = '2026-10-25';
+$_POST['cm_end_date'] = '2026-10-25';
+$_POST['cm_start_time'] = '02:30';
+$_POST['cm_end_time'] = '03:30';
+cm_test_result( array( $calendar, 'create_event' ), 'Enter valid start and end dates and times. Ambiguous or nonexistent daylight-saving times are not supported.' );
+$_POST = $create_post;
+$cm_test_status = 201;
+cm_test_result( array( $calendar, 'create_event' ), 'redirect' );
+$write = $cm_test_requests[0];
+$created = \Sabre\VObject\Reader::read( $write[1]['body'] );
+cm_test_assert( $url . '/' . $request_id . '.ics' === $write[0] && 'PUT' === $write[1]['method'] && '*' === $write[1]['headers']['If-None-Match'] && 0 === $write[1]['redirection'], 'Creation must target a new one.com resource without redirects or overwrites.' );
+cm_test_assert( $request_id . '@one-calendar' === (string) $created->VEVENT->UID && 'Meeting, planning; review' === (string) $created->VEVENT->SUMMARY && 'Room 1' === (string) $created->VEVENT->LOCATION, 'Created event must preserve escaped text and its generated UID.' );
+cm_test_assert( '2026-03-28 09:00' === $created->VEVENT->DTSTART->getDateTime()->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i' ), 'Timed events must use the site timezone.' );
+cm_test_assert( 'user-2' === $cm_test_options[ 'cm_calendar_owner_' . hash( 'sha256', $account_id . "\0" . $request_id . '@one-calendar' ) ], 'The chosen owner must be saved for the created event.' );
+cm_test_assert( str_ends_with( $cm_test_last_redirect, '#cm-date-2026-03-28' ), 'Creation must return to the event date.' );
+$_POST = $create_post;
+$_POST['cm_all_day'] = '1';
+$_POST['cm_end_date'] = '2026-03-29';
+$_POST['cm_event_owner'] = '';
+unset( $_POST['cm_start_time'], $_POST['cm_end_time'] );
+$cm_test_requests = array();
+cm_test_result( array( $calendar, 'create_event' ), 'redirect' );
+$created = \Sabre\VObject\Reader::read( $cm_test_requests[0][1]['body'] );
+cm_test_assert( ! $created->VEVENT->DTSTART->hasTime() && '20260330' === (string) $created->VEVENT->DTEND, 'All-day end dates must be inclusive in the form and exclusive in iCalendar.' );
+$cm_test_status = 412;
+cm_test_result( array( $calendar, 'create_event' ), 'Event creation was not confirmed. Check the calendar before trying again to avoid duplicates.' );
+$cm_test_status = 201;
+$cm_test_fail_owner_save = true;
+$_POST['cm_event_owner'] = 'user-1';
+cm_test_result( array( $calendar, 'create_event' ), 'The event was created, but its owner could not be saved. Open the calendar to assign the owner; do not create the event again.' );
+unset( $cm_test_fail_owner_save, $cm_test_status );
+
+$future_start = ( new DateTimeImmutable( 'now', new DateTimeZone( 'UTC' ) ) )->modify( '+2 days' )->setTime( 12, 0, 37 );
+$future_end = $future_start->modify( '+1 hour' );
+$resource_url = $url . '/event.ics';
+$resource_href = wp_parse_url( $resource_url )['path'];
+$etag = '"event-v1"';
+$live_ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\nBEGIN:VEVENT\r\nUID:change-test\r\nDTSTART:" . $future_start->format( 'Ymd\THis\Z' ) . "\r\nDTEND:" . $future_end->format( 'Ymd\THis\Z' ) . "\r\nSUMMARY:Original\r\nLOCATION:Room\r\nDESCRIPTION:Keep this description\r\nSEQUENCE:2\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+$report = static function ( string $ics ) use ( $resource_href, $etag ): string {
+	return '<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>' . htmlspecialchars( $resource_href, ENT_XML1, 'UTF-8' ) . '</d:href><d:propstat><d:prop><d:getetag>' . htmlspecialchars( $etag, ENT_XML1, 'UTF-8' ) . '</d:getetag><c:calendar-data>' . htmlspecialchars( $ics, ENT_XML1, 'UTF-8' ) . '</c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>';
+};
+$get_etag = $etag;
+$write_status = 204;
+$cm_test_http_handler = static function ( $request_url, $args ) use ( &$live_ics, &$get_etag, &$write_status, $report ): array {
+	if ( 'REPORT' === $args['method'] ) {
+		return array( 'status' => 207, 'body' => $report( $live_ics ) );
+	}
+	if ( 'GET' === $args['method'] ) {
+		return array( 'status' => 200, 'body' => $live_ics, 'headers' => array( 'etag' => $get_etag ) );
+	}
+	return array( 'status' => $write_status, 'body' => '' );
+};
+$_GET = array( 'cm_month' => $future_start->setTimezone( wp_timezone() )->format( 'Y-m' ) );
+$cm_test_selections[1]['can_create'] = true;
+$event_dom = cm_test_calendar_dom( $calendar->render_calendar() );
+$edit_form = $event_dom->query( '//form[input[@name="cm_operation" and @value="save"]]' )->item( 0 );
+cm_test_assert( null !== $edit_form && 1 === $event_dom->query( '//form[input[@name="cm_operation" and @value="delete"]]//input[@name="cm_confirm_delete" and @required]' )->length, 'Future non-recurring events must expose edit and confirmed delete forms.' );
+cm_test_assert( 1 === $event_dom->query( './/button[@type="button" and @hidden and contains(@class, "cm-calendar__event-edit-cancel")]', $edit_form )->length, 'The edit form must provide a cancel control for in-place editing.' );
+cm_test_assert( 0 === $event_dom->query( '//button[contains(@class, "cm-calendar__unavailable-action")]' )->length, 'Users with permission must see active controls for editable events.' );
+cm_test_assert( 1 === $event_dom->query( './/select[@name="cm_event_owner" and not(@data-cm-auto-submit)]/option[@value="user-2"]', $edit_form )->length && 1 === $event_dom->query( '//dl/div[dt="Owner"]/dd[text()="No owner"]' )->length, 'The owner must be shown as text and editable only in the event form.' );
+$_POST = array();
+foreach ( $event_dom->query( './/input[@type="hidden"]', $edit_form ) as $input ) {
+	$_POST[ $input->getAttribute( 'name' ) ] = $input->getAttribute( 'value' );
+}
+$_POST += array(
+	'cm_title' => 'Updated',
+	'cm_location' => 'New room',
+	'cm_start_date' => $future_start->setTimezone( wp_timezone() )->format( 'Y-m-d' ),
+	'cm_start_time' => $future_start->setTimezone( wp_timezone() )->format( 'H:i:s' ),
+	'cm_end_date' => $future_end->setTimezone( wp_timezone() )->format( 'Y-m-d' ),
+	'cm_end_time' => $future_end->setTimezone( wp_timezone() )->format( 'H:i:s' ),
+	'cm_event_owner' => 'user-2',
+);
+$change_post = $_POST;
+$cm_test_requests = array();
+$cm_test_selections[1]['can_create'] = false;
+cm_test_result( array( $calendar, 'change_event' ), 'You do not have permission to change calendar events.' );
+cm_test_assert( empty( $cm_test_requests ), 'Read-only users must never send a write or fetch a resource for editing.' );
+$readonly_event = cm_test_calendar_dom( $calendar->render_calendar() );
+cm_test_assert( 0 === $readonly_event->query( '//form[input[@name="action" and (@value="cm_change_event" or @value="cm_assign_event_owner")]] | //select[@name="cm_event_owner"]' )->length && 1 === $readonly_event->query( '//dl/div[dt="Owner"]/dd[text()="No owner"]' )->length, 'Read-only users must see the owner without an editable control.' );
+cm_test_assert( 1 === $readonly_event->query( '//button[@disabled and normalize-space(.)="Edit event"]' )->length && 1 === $readonly_event->query( '//button[@disabled and normalize-space(.)="Delete event"]' )->length, 'Read-only users must see disabled edit and delete buttons.' );
+cm_test_assert( 1 === $readonly_event->query( '//p[contains(@class, "cm-calendar__permission-notice")]' )->length, 'Read-only users must see why the controls are disabled.' );
+$cm_test_requests = array();
+$cm_test_selections[1]['can_create'] = true;
+$_POST['cm_resource'] = 'https://caldav.one.com/other/event.ics';
+cm_test_result( array( $calendar, 'change_event' ), 'Invalid or expired event form. Reload the calendar.' );
+cm_test_assert( empty( $cm_test_requests ), 'A resource outside the selected calendar must be rejected.' );
+$_POST = $change_post;
+$_POST['_wpnonce'] = 'invalid';
+cm_test_result( array( $calendar, 'change_event' ), 'bad nonce' );
+$_POST = $change_post;
+$_COOKIE['pc_local_auth'] = 'another-session';
+cm_test_result( array( $calendar, 'change_event' ), 'Invalid or expired event form. Reload the calendar.' );
+$_COOKIE['pc_local_auth'] = 'test-local-session';
+cm_test_assert( empty( $cm_test_requests ), 'Invalid nonce or session must not access the event resource.' );
+$get_etag = '"changed"';
+cm_test_result( array( $calendar, 'change_event' ), 'This event changed. Reload the calendar before trying again.' );
+cm_test_assert( 1 === count( $cm_test_requests ) && 'GET' === $cm_test_requests[0][1]['method'], 'A changed version must not be overwritten.' );
+$get_etag = $etag;
+$cm_test_requests = array();
+$_POST['cm_event_owner'] = 'user-999';
+cm_test_result( array( $calendar, 'change_event' ), 'Choose a valid event owner.' );
+cm_test_assert( 1 === count( $cm_test_requests ) && 'GET' === $cm_test_requests[0][1]['method'], 'An invalid owner must be rejected before the event is written.' );
+$_POST = $change_post;
+$cm_test_requests = array();
+cm_test_result( array( $calendar, 'change_event' ), 'redirect' );
+cm_test_assert( 2 === count( $cm_test_requests ) && 'PUT' === $cm_test_requests[1][1]['method'] && $etag === $cm_test_requests[1][1]['headers']['If-Match'] && 0 === $cm_test_requests[1][1]['redirection'], 'Saving must use the original strong ETag and disallow redirects.' );
+cm_test_assert( 'user-2' === $cm_test_options[ 'cm_calendar_owner_' . hash( 'sha256', $account_id . "\0change-test" ) ], 'Saving an event must also save the selected owner.' );
+$updated = \Sabre\VObject\Reader::read( $cm_test_requests[1][1]['body'] );
+cm_test_assert( 'Updated' === (string) $updated->VEVENT->SUMMARY && 'New room' === (string) $updated->VEVENT->LOCATION && 'Keep this description' === (string) $updated->VEVENT->DESCRIPTION && '3' === (string) $updated->VEVENT->SEQUENCE && $future_start->getTimestamp() === $updated->VEVENT->DTSTART->getDateTime()->getTimestamp(), 'Editing must preserve unrelated properties and time precision and advance its sequence.' );
+$owner_after_save = cm_test_calendar_dom( $calendar->render_calendar() );
+cm_test_assert( 1 === $owner_after_save->query( '//dl/div[dt="Owner"]/dd[text()="User Two"]' )->length && 1 === $owner_after_save->query( '//details[contains(@class, "cm-calendar__event-edit")]//option[@value="user-2" and @selected]' )->length, 'Saved owners must appear in both event details and the edit form.' );
+$_POST = $change_post;
+cm_test_result( array( $calendar, 'change_event' ), 'The event owner changed. Reload the calendar before trying again.' );
+$change_post['cm_original_owner'] = 'user-2';
+unset( $cm_test_users[2] );
+$former_owner_edit = cm_test_calendar_dom( $calendar->render_calendar() );
+cm_test_assert( 1 === $former_owner_edit->query( '//details[contains(@class, "cm-calendar__event-edit")]//option[@value="user-2" and @selected and text()="Owner no longer available"]' )->length, 'An unavailable owner must remain selected in the edit form.' );
+$_POST = $change_post;
+cm_test_result( array( $calendar, 'change_event' ), 'redirect' );
+cm_test_assert( 'user-2' === $cm_test_options[ 'cm_calendar_owner_' . hash( 'sha256', $account_id . "\0change-test" ) ], 'Saving other fields must preserve an unavailable owner.' );
+$cm_test_users[2] = 'User Two';
+$_POST = $change_post;
+$_POST['cm_event_owner'] = 'everyone';
+$cm_test_fail_owner_save = true;
+cm_test_result( array( $calendar, 'change_event' ), 'The event was saved, but its owner could not be saved. Reload the calendar and try again.' );
+unset( $cm_test_fail_owner_save );
+cm_test_assert( 'user-2' === $cm_test_options[ 'cm_calendar_owner_' . hash( 'sha256', $account_id . "\0change-test" ) ], 'A failed owner save must not report success or change the old owner.' );
+$_POST = $change_post;
+$_POST['cm_all_day'] = '1';
+$cm_test_requests = array();
+cm_test_result( array( $calendar, 'change_event' ), 'redirect' );
+$updated_all_day = \Sabre\VObject\Reader::read( $cm_test_requests[1][1]['body'] );
+cm_test_assert( ! $updated_all_day->VEVENT->DTSTART->hasTime() && (string) $updated_all_day->VEVENT->DTEND === ( new DateTimeImmutable( $_POST['cm_end_date'], new DateTimeZone( 'UTC' ) ) )->modify( '+1 day' )->format( 'Ymd' ), 'Edited all-day end dates must remain inclusive in the form.' );
+$_POST = $change_post;
+$_POST['cm_event_owner'] = '';
+cm_test_result( array( $calendar, 'change_event' ), 'redirect' );
+cm_test_assert( ! isset( $cm_test_options[ 'cm_calendar_owner_' . hash( 'sha256', $account_id . "\0change-test" ) ] ), 'Selecting No owner must remove the existing assignment.' );
+$_POST = $change_post;
+$_POST['cm_original_owner'] = '';
+cm_test_result( array( $calendar, 'change_event' ), 'redirect' );
+$_POST = $change_post;
+$_POST['cm_end_date'] = '2000-01-01';
+$_POST['cm_start_date'] = '2000-01-01';
+$cm_test_requests = array();
+cm_test_result( array( $calendar, 'change_event' ), 'Enter valid dates and times ending in the future. Ambiguous or nonexistent daylight-saving times are not supported.' );
+cm_test_assert( 1 === count( $cm_test_requests ), 'Saving cannot move an event entirely into the past.' );
+$_POST = $change_post;
+$_POST['cm_operation'] = 'delete';
+$cm_test_requests = array();
+cm_test_result( array( $calendar, 'change_event' ), 'Invalid or expired event form. Reload the calendar.' );
+cm_test_assert( empty( $cm_test_requests ), 'Deletion requires explicit confirmation.' );
+$_POST['cm_confirm_delete'] = '1';
+cm_test_result( array( $calendar, 'change_event' ), 'redirect' );
+cm_test_assert( 'DELETE' === $cm_test_requests[1][1]['method'] && $etag === $cm_test_requests[1][1]['headers']['If-Match'], 'Deletion must be conditional on the original version.' );
+$_POST = $change_post;
+$write_status = 412;
+cm_test_result( array( $calendar, 'change_event' ), 'This event changed. Reload the calendar before trying again.' );
+$write_status = 204;
+$live_ics = str_replace( 'SUMMARY:Original', "RRULE:FREQ=DAILY;COUNT=2\r\nSUMMARY:Original", $live_ics );
+cm_test_result( array( $calendar, 'change_event' ), 'This event cannot be changed. Reload the calendar.' );
+$recurring_dom = cm_test_calendar_dom( $calendar->render_calendar() );
+cm_test_assert( 0 === $recurring_dom->query( '//form[input[@name="action" and @value="cm_change_event"]]' )->length, 'Recurring events must not expose editing or deletion controls.' );
+$cm_test_selections[1]['can_create'] = false;
+$readonly_recurring = cm_test_calendar_dom( $calendar->render_calendar() );
+cm_test_assert( 1 <= $readonly_recurring->query( '//button[@disabled and normalize-space(.)="Edit event"]' )->length && 1 <= $readonly_recurring->query( '//button[@disabled and normalize-space(.)="Delete event"]' )->length, 'Read-only users must see disabled controls for recurring events.' );
+$cm_test_selections[1]['can_create'] = true;
+$live_ics = str_replace( "RRULE:FREQ=DAILY;COUNT=2\r\n", '', $live_ics );
+$ongoing_start = ( new DateTimeImmutable( 'now', new DateTimeZone( 'UTC' ) ) )->modify( '-1 hour' );
+$ongoing_end = $ongoing_start->modify( '+2 hours' );
+$live_ics = str_replace( array( $future_start->format( 'Ymd\THis\Z' ), $future_end->format( 'Ymd\THis\Z' ) ), array( $ongoing_start->format( 'Ymd\THis\Z' ), $ongoing_end->format( 'Ymd\THis\Z' ) ), $live_ics );
+$_GET['cm_month'] = $ongoing_start->setTimezone( wp_timezone() )->format( 'Y-m' );
+$ongoing_dom = cm_test_calendar_dom( $calendar->render_calendar() );
+cm_test_assert( 1 <= $ongoing_dom->query( '//form[input[@name="cm_operation" and @value="save"]]/label/select[@name="cm_event_owner"]' )->length, 'Ongoing events must retain an owner selector in the edit form.' );
+$ongoing_key = hash( 'sha256', $account_id . "\0change-test" );
+$ongoing_instance = $ongoing_start->format( 'U' );
+$ongoing_date = $ongoing_start->setTimezone( wp_timezone() )->format( 'Y-m-d' );
+$_POST = array(
+	'_wpnonce' => 'cm_assign_event_owner_1',
+	'cm_event_key' => $ongoing_key,
+	'cm_event_signature' => hash_hmac( 'sha256', $account_id . "\0" . $ongoing_key . "\0" . $ongoing_instance . "\0" . $ongoing_date, wp_salt( 'auth' ) ),
+	'cm_instance' => $ongoing_instance,
+	'cm_date' => $ongoing_date,
+	'cm_event_owner' => 'user-1',
+);
+$cm_test_selections[1]['can_create'] = false;
+cm_test_result( array( $calendar, 'assign_event_owner' ), 'You do not have permission to change calendar events.' );
+cm_test_assert( 'user-2' === $cm_test_options[ 'cm_calendar_owner_' . $ongoing_key ], 'A read-only user must not change the owner through a legacy request.' );
+$cm_test_selections[1]['can_create'] = true;
+cm_test_result( array( $calendar, 'assign_event_owner' ), 'redirect' );
+$live_ics = str_replace( $ongoing_end->format( 'Ymd\THis\Z' ), $ongoing_start->modify( '+30 minutes' )->format( 'Ymd\THis\Z' ), $live_ics );
+cm_test_result( array( $calendar, 'assign_event_owner' ), 'Past or unavailable events cannot be changed.' );
+$live_ics = str_replace( array( $ongoing_start->format( 'Ymd\THis\Z' ), $ongoing_start->modify( '+30 minutes' )->format( 'Ymd\THis\Z' ) ), array( $future_start->format( 'Ymd\THis\Z' ), $future_end->format( 'Ymd\THis\Z' ) ), $live_ics );
+$past_start = ( new DateTimeImmutable( 'now', new DateTimeZone( 'UTC' ) ) )->modify( '-3 hours' );
+$past_end = $past_start->modify( '+1 hour' );
+$live_ics = str_replace( array( $future_start->format( 'Ymd\THis\Z' ), $future_end->format( 'Ymd\THis\Z' ) ), array( $past_start->format( 'Ymd\THis\Z' ), $past_end->format( 'Ymd\THis\Z' ) ), $live_ics );
+$_POST = $change_post;
+cm_test_result( array( $calendar, 'change_event' ), 'Past events cannot be changed.' );
+$_GET['cm_month'] = $past_start->setTimezone( wp_timezone() )->format( 'Y-m' );
+$past_dom = cm_test_calendar_dom( $calendar->render_calendar() );
+cm_test_assert( 0 === $past_dom->query( '//form[input[@name="action" and (@value="cm_change_event" or @value="cm_assign_event_owner")]]' )->length, 'Past events must not expose editing, deletion or owner controls.' );
+$cm_test_selections[1]['can_create'] = false;
+$readonly_past = cm_test_calendar_dom( $calendar->render_calendar() );
+cm_test_assert( 1 <= $readonly_past->query( '//button[@disabled and normalize-space(.)="Edit event"]' )->length && 1 <= $readonly_past->query( '//button[@disabled and normalize-space(.)="Delete event"]' )->length, 'Read-only users must see disabled controls for past events.' );
+$cm_test_selections[1]['can_create'] = true;
+$past_key = hash( 'sha256', $account_id . "\0change-test" );
+$past_date = $past_start->setTimezone( wp_timezone() )->format( 'Y-m-d' );
+$past_instance = $past_start->format( 'U' );
+$_POST = array(
+	'_wpnonce' => 'cm_assign_event_owner_1',
+	'cm_event_key' => $past_key,
+	'cm_event_signature' => hash_hmac( 'sha256', $account_id . "\0" . $past_key . "\0" . $past_instance . "\0" . $past_date, wp_salt( 'auth' ) ),
+	'cm_instance' => $past_instance,
+	'cm_date' => $past_date,
+	'cm_event_owner' => 'user-1',
+);
+cm_test_result( array( $calendar, 'assign_event_owner' ), 'Past or unavailable events cannot be changed.' );
+unset( $cm_test_http_handler );
+
+echo "One Calendar tests passed.\n";

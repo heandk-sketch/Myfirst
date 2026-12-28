@@ -67,6 +67,11 @@ Plugin Controller er ikke en dependency, før et plugin selv kalder API'et. Tjek
 
 Plugin Controller har en **Local Access**-side, hvor administratorer kan konfigurere op til fire WordPress-brugere med separate lokale adgangskoder. Adgangskoder gemmes som WordPress-hashes; vellykket login opretter en underskrevet, HTTP-only cookie, som udløber efter 14 dage.
 
+Ved opdatering til denne sessionsbeskyttelse skal alle lokale brugere logge ind
+igen. Når en lokal adgangskode ændres, ugyldiggøres alle eksisterende lokale
+sessioner for brugeren. Almindeligt logout fjerner kun cookien på den aktuelle
+enhed; skift adgangskoden, hvis en anden enhed er mistet eller kompromitteret.
+
 Nye og ændrede lokale adgangskoder skal indeholde mindst 15 tegn og højst 4096 bytes og må ikke begynde eller slutte med mellemrum. Eksisterende adgangskoder virker fortsat, indtil de ændres. Efter fem mislykkede forsøg inden for 15 minutter låses den valgte lokale bruger i 15 minutter, også på tværs af IP-adresser. Et vellykket login nulstiller tælleren. Låsen gælder kun lokalt login og kan med vilje udløses af andre. Beskyttelsen kræver, at databasen understøtter MySQL/MariaDB `GET_LOCK` og `RELEASE_LOCK`; hvis låsen ikke kan opnås, afvises login.
 
 Hver bruger kan tildeles adgang til bestemte plugins under **Plugin access**. Plugins registrerer sig med `pc_register_access_plugin( 'slug', 'Titel', 'plugin_shortcode' )` (fx fra `plugins_loaded` med prioritet 20) og tjekker adgang med `pc_local_user_can_access( 'slug' )`. Brugere har som standard ikke adgang til nogen plugins, før en administrator har valgt dem.

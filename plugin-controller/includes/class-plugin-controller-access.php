@@ -115,6 +115,38 @@ class PC_Plugin_Controller_Access {
 	}
 
 	/**
+	 * Returns access-specific plugin data for the authenticated local user.
+	 *
+	 * @param string $slug Plugin key.
+	 * @return array<string, mixed>|null
+	 */
+	public static function get_user_plugin_data( string $slug ): ?array {
+		$slug = sanitize_key( $slug );
+		$user_id = self::get_authenticated_user_id();
+		$entry = $user_id ? self::get_entry_for_user( $user_id ) : null;
+		if ( ! $entry || ! in_array( $slug, $entry['plugins'], true ) ) {
+			return null;
+		}
+		return isset( $entry['plugin_data'][ $slug ] ) && is_array( $entry['plugin_data'][ $slug ] ) ? $entry['plugin_data'][ $slug ] : null;
+	}
+
+	/**
+	 * Returns configured local users without exposing their access credentials.
+	 *
+	 * @return array<int, string> User IDs and display names.
+	 */
+	public static function get_local_users(): array {
+		$users = array();
+		foreach ( self::get_entries() as $entry ) {
+			$user = get_userdata( $entry['user_id'] );
+			if ( $user ) {
+				$users[ (int) $entry['user_id'] ] = $user->display_name;
+			}
+		}
+		return $users;
+	}
+
+	/**
 	 * Registers access management and frontend authentication hooks.
 	 *
 	 * @return void
@@ -342,11 +374,20 @@ class PC_Plugin_Controller_Access {
 				$chosen = array_values( array_unique( array_merge( $chosen, array_diff( $existing['plugins'], array_keys( self::$plugins ) ) ) ) );
 			}
 
-			$entries[]             = array(
+			$new_entry = array(
 				'user_id'       => $user_id,
 				'passcode_hash' => $passcode_hash,
 				'plugins'       => $chosen,
+				'plugin_data'   => $existing['plugin_data'] ?? array(),
 			);
+			$new_entry = apply_filters( 'pc_local_access_save_entry', $new_entry, $slot );
+			if ( is_wp_error( $new_entry ) ) {
+				wp_die( esc_html( $new_entry->get_error_message() ) );
+			}
+			if ( ! is_array( $new_entry ) ) {
+				wp_die( esc_html__( 'Adgangsindstillingerne kunne ikke valideres.', 'plugin-controller' ) );
+			}
+			$entries[] = $new_entry;
 			$seen_users[ $user_id ] = true;
 		}
 
@@ -425,6 +466,7 @@ class PC_Plugin_Controller_Access {
 												<input type="checkbox" name="pc_local_plugins[<?php echo esc_attr( (string) $slot ); ?>][]" value="<?php echo esc_attr( $plugin_slug ); ?>" <?php checked( $entry && in_array( $plugin_slug, $entry['plugins'], true ) ); ?> />
 												<?php echo esc_html( $plugin['title'] ); ?>
 											</label><br />
+											<?php do_action( 'pc_local_access_plugin_fields', $plugin_slug, $slot, $entry ); ?>
 										<?php endforeach; ?>
 									</fieldset>
 								</td>
@@ -486,7 +528,7 @@ class PC_Plugin_Controller_Access {
 			exit;
 		}
 
-		self::set_auth_cookie( $user_id );
+		self::set_auth_cookie( $user_id, $entry['passcode_hash'] );
 		wp_safe_redirect( add_query_arg( 'pc_local_status', 'logged_in', $return_url ) );
 		exit;
 	}
@@ -571,9 +613,14 @@ class PC_Plugin_Controller_Access {
 			return 0;
 		}
 
-		$payload           = $user_id . '|' . $expires;
-		$expected_signature = hash_hmac( 'sha256', $payload, wp_salt( 'auth' ) );
-		if ( ! hash_equals( $expected_signature, $signature ) || ! self::get_entry_for_user( $user_id ) ) {
+		$entry = self::get_entry_for_user( $user_id );
+		if ( ! $entry ) {
+			return 0;
+		}
+
+		$payload            = $user_id . '|' . $expires;
+		$expected_signature = hash_hmac( 'sha256', $payload . '|' . $entry['passcode_hash'], wp_salt( 'auth' ) );
+		if ( ! hash_equals( $expected_signature, $signature ) ) {
 			return 0;
 		}
 
@@ -665,6 +712,7 @@ class PC_Plugin_Controller_Access {
 					'user_id'       => $user_id,
 					'passcode_hash' => $passcode_hash,
 					'plugins'       => $plugins,
+					'plugin_data'   => isset( $entry['plugin_data'] ) && is_array( $entry['plugin_data'] ) ? $entry['plugin_data'] : array(),
 				);
 			}
 		}
@@ -690,13 +738,14 @@ class PC_Plugin_Controller_Access {
 	/**
 	 * Sets the signed local authentication cookie.
 	 *
-	 * @param int $user_id Authenticated WordPress user ID.
+	 * @param int    $user_id       Authenticated WordPress user ID.
+	 * @param string $passcode_hash Hash used to authenticate the user.
 	 * @return void
 	 */
-	private static function set_auth_cookie( int $user_id ): void {
+	private static function set_auth_cookie( int $user_id, string $passcode_hash ): void {
 		$expires   = time() + ( 14 * DAY_IN_SECONDS );
 		$payload   = $user_id . '|' . $expires;
-		$signature = hash_hmac( 'sha256', $payload, wp_salt( 'auth' ) );
+		$signature = hash_hmac( 'sha256', $payload . '|' . $passcode_hash, wp_salt( 'auth' ) );
 		$value     = $payload . '|' . $signature;
 		$path      = defined( 'COOKIEPATH' ) && COOKIEPATH ? COOKIEPATH : '/';
 
