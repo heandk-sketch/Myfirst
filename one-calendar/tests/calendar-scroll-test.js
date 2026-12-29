@@ -60,6 +60,7 @@ test( 'selecting dates falls back to the inline form without dialog support', ()
 	const list = { dispatchEvent: () => { layouts++; } };
 	const details = {
 		open: false,
+		hidden: true,
 		querySelector: ( selector ) => fields[ selector ],
 		scrollIntoView: () => { scrolled = true; },
 	};
@@ -87,6 +88,7 @@ test( 'selecting dates falls back to the inline form without dialog support', ()
 	assert.equal( fields['[name="cm_end_date"]'].value, '2026-03-15' );
 	assert.equal( fields['[name="cm_all_day"]'].checked, true );
 	assert.equal( details.open, true );
+	assert.equal( details.hidden, false );
 	assert.equal( scrolled && focused, true );
 	links[1].click( { button: 0, preventDefault: () => {} } );
 	assert.equal( details.parent, days[1] );
@@ -121,6 +123,7 @@ test( 'new event popup opens for a date, preserves drafts and restores the form 
 	};
 	const details = {
 		open: false,
+		hidden: true,
 		parent: 'original',
 		before: () => {},
 		closest: () => calendar,
@@ -155,6 +158,7 @@ test( 'new event popup opens for a date, preserves drafts and restores the form 
 	assert.equal( dialog['aria-label'], 'Add event' );
 	assert.equal( details.parent, dialog );
 	assert.equal( details.open, true );
+	assert.equal( details.hidden, false );
 	assert.equal( close.hidden, false );
 	assert.equal( fields['[name="cm_start_date"]'].value, '2026-03-15' );
 	assert.equal( fields['[name="cm_end_date"]'].value, '2026-03-15' );
@@ -162,9 +166,11 @@ test( 'new event popup opens for a date, preserves drafts and restores the form 
 	close.click();
 	assert.equal( details.parent, 'original' );
 	assert.equal( details.open, false );
+	assert.equal( details.hidden, true );
 	assert.equal( close.hidden, true );
 	summary.click( { preventDefault: () => {} } );
 	assert.equal( dialog.open, true );
+	assert.equal( details.hidden, false );
 	assert.equal( fields['[name="cm_title"]'].value, 'Draft title' );
 	assert.equal( focusCount, 2 );
 	dialog.close();
@@ -352,6 +358,8 @@ test( 'opening overlapping events preserves their columns and assigns separate r
 	let scrolls = 0;
 	const list = {
 		querySelectorAll: () => [],
+		clientWidth: 300,
+		getBoundingClientRect: () => ( { left: 0, right: 300 } ),
 		addEventListener: ( name, callback ) => { if ( 'toggle' === name ) { onToggle = callback; } },
 		dispatchEvent: () => { layouts++; },
 	};
@@ -363,12 +371,17 @@ test( 'opening overlapping events preserves their columns and assigns separate r
 			style: { gridColumn: '', setProperty: ( name, value ) => { properties[ name ] = value; } },
 			parentElement: events,
 			querySelector: () => item.details,
+			closest: ( selector ) => '.cm-calendar__list' === selector ? list : null,
+			getBoundingClientRect() {
+				const left = 150 * items.indexOf( item );
+				return { left, right: left + ( item.details.open ? Math.min( 300, parseFloat( this.style.maxWidth ) || 300 ) : 150 ) };
+			},
 			properties,
 		};
 		item.details = {
 			open: false,
 			classList: { contains: ( name ) => 'cm-calendar__event-details' === name },
-			closest: () => item,
+			closest: ( selector ) => '.cm-calendar__list' === selector ? list : item,
 			scrollIntoView: () => { scrolls++; },
 		};
 		return item;
@@ -385,12 +398,24 @@ test( 'opening overlapping events preserves their columns and assigns separate r
 	onToggle( { target: items[1].details } );
 	assert.equal( items[1].properties['--cm-event-column'], '2' );
 	assert.equal( items[1].properties['--cm-open-row'], '3' );
+	assert.equal( items[1].style.maxWidth, '300px' );
+	assert.equal( items[1].style.transform, 'translateX(-150px)' );
 	items[0].details.open = true;
 	onToggle( { target: items[0].details } );
 	assert.equal( items[0].properties['--cm-event-column'], '1' );
 	assert.notEqual( items[0].properties['--cm-open-row'], items[1].properties['--cm-open-row'] );
 	assert.equal( layouts, 2 );
 	assert.equal( scrolls, 2 );
+	items[1].details.open = false;
+	onToggle( { target: items[1].details } );
+	assert.equal( items[1].style.maxWidth, '' );
+	assert.equal( items[1].style.transform, '' );
+	items[0].hidden = true;
+	items[1].style.gridColumn = '2';
+	items[1].details.open = true;
+	onToggle( { target: items[1].details } );
+	assert.equal( items[1].properties['--cm-event-column'], '2' );
+	assert.equal( items[1].style.transform, 'translateX(-150px)' );
 } );
 
 test( 'multi-day labels follow scrolling while expanded details remain in their card', () => {
@@ -466,6 +491,7 @@ test( 'multi-day labels follow scrolling while expanded details remain in their 
 	};
 	vm.runInNewContext( script, { document, window } );
 	assert.ok( 2 * parseFloat( monthStyles['--cm-lane-width'] ) + 100 <= list.clientWidth );
+	assert.equal( monthStyles['--cm-visible-events-width'], '200px' );
 	assert.equal( scrollbars[0].parentElement.hidden, false );
 	assert.equal( scrollbars[0].max, '150' );
 	scrollbars[0].value = '80';
@@ -506,6 +532,7 @@ test( 'multi-day labels follow scrolling while expanded details remain in their 
 	list.clientWidth = 180;
 	onResize();
 	assert.ok( 2 * parseFloat( monthStyles['--cm-lane-width'] ) + 100 <= list.clientWidth );
+	assert.equal( monthStyles['--cm-visible-events-width'], '80px' );
 } );
 
 test( 'connectors join only matching multi-day occurrences and redraw on changes', () => {

@@ -134,6 +134,7 @@
 			const chrome = month.getBoundingClientRect().width - sample.getBoundingClientRect().width;
 			const gap = parseFloat( window.getComputedStyle( sample ).columnGap ) || 0;
 			const laneWidth = Math.min( 130, Math.max( 1, Math.floor( ( list.clientWidth - chrome - gap ) / 2 ) ) );
+			month.style.setProperty( '--cm-visible-events-width', Math.max( 0, list.clientWidth - chrome ) + 'px' );
 			month.style.setProperty( '--cm-lane-width', laneWidth + 'px' );
 			const minWidth = Math.ceil( chrome + lanes * laneWidth + ( lanes - 1 ) * gap );
 			month.style.minWidth = minWidth + 'px';
@@ -202,6 +203,28 @@
 					}
 				} );
 				list.dispatchEvent( new Event( 'cm-calendar-layout' ) );
+				const calendar = details.closest( '.cm-calendar__list' );
+				if ( calendar ) {
+					if ( details.open ) {
+						const spanning = event.classList.contains( 'cm-calendar__event--spanning' );
+						const expanded = spanning ? details : event;
+						expanded.style.maxWidth = calendar.clientWidth + 'px';
+						const calendarBounds = calendar.getBoundingClientRect();
+						const expandedBounds = expanded.getBoundingClientRect();
+						const eventBounds = event.getBoundingClientRect();
+						const overflow = Math.max( 0, expandedBounds.right - calendarBounds.right );
+						const availableLeft = Math.max( 0, eventBounds.left - calendarBounds.left );
+						const shift = Math.min( overflow, availableLeft );
+						event.style.transform = shift > 0 ? 'translateX(-' + shift + 'px)' : '';
+					} else {
+						event.style.maxWidth = '';
+						event.style.transform = '';
+						const expanded = event.classList.contains( 'cm-calendar__event--spanning' ) ? details : null;
+						if ( expanded ) {
+							expanded.style.maxWidth = '';
+						}
+					}
+				}
 				if ( details.open ) {
 					details.scrollIntoView( { block: 'start', inline: 'nearest' } );
 				}
@@ -341,6 +364,7 @@
 			const openPopup = function () {
 				if ( ! dialog.open ) {
 					dialog.appendChild( details );
+					details.hidden = false;
 					details.open = true;
 					close.hidden = false;
 					dialog.showModal();
@@ -359,6 +383,7 @@
 			close.addEventListener( 'click', function () { dialog.close(); } );
 			dialog.addEventListener( 'close', function () {
 				details.open = false;
+				details.hidden = true;
 				close.hidden = true;
 				placeholder.parentNode.insertBefore( details, placeholder.nextSibling );
 			} );
@@ -391,6 +416,7 @@
 					return;
 				}
 				day.appendChild( details );
+				details.hidden = false;
 				details.open = true;
 				const list = day.closest( '.cm-calendar__list' );
 				if ( list ) {

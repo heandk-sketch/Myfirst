@@ -5,19 +5,22 @@ users who are granted Calendar access. It shows events for a selected month as
 a day-by-day list, including weekdays, empty dates, recurring and all-day events.
 Users explicitly granted creation permission can add events and edit or delete
 non-recurring events that have not ended. It opens on the current month in
-the WordPress site timezone. Use the month picker or the previous and next
-buttons to change months. If more than 50 events fall in the month, it shows
-the first 50 and a notice.
+the WordPress site timezone. Use the month picker or the previous button above
+the calendar and the next button below it to change months. If more than 50
+events fall in the month, it shows the first 50 and a notice.
 The selected month loads automatically when JavaScript is available.
 
 Dates show the day number before the weekday; weekends have a subtle highlight.
 Single-day events appear in two columns, even when a day has only one event.
+On narrow screens, the event title has its own row for easier reading.
 Multiple events on the same day appear side by side and wrap into more rows.
 With JavaScript, each multi-day event appears as one card spanning its dates.
 Its name and controls remain visible while scrolling through the card.
 Overlapping events use separate lanes. When they do not fit, swipe sideways or
 use the scroll bar on a date with three or more events; dates move together to
 keep spanning events aligned.
+On dates without spanning events, the two-column layout uses the visible
+calendar width rather than stretching with the extra lanes on other dates.
 Without JavaScript, multi-day events appear separately on each date.
 Today is highlighted and labelled. When the displayed month includes today,
 the calendar scrolls to it when JavaScript is available; earlier dates remain
@@ -28,6 +31,15 @@ above it. Event return links keep their selected event in view.
 Run `composer test` in the plugin directory. The test command requires Node.js 18+
 as well as the PHP dependencies, and checks both calendar rendering and the
 scroll-to-today behaviour.
+
+## Install on Android
+
+On the HTTPS site, open Calendar from the Plugin Controller app launcher in
+Chrome, then use Chrome's menu to select **Install app** or **Add to Home
+screen**. Pretty permalinks let Plugin Controller give Calendar its own app
+address and scope. The installed app uses the same login and permissions as
+the website. It requires internet access; calendar pages are not cached for
+offline use.
 
 ## Setup
 
@@ -67,12 +79,17 @@ scroll-to-today behaviour.
 
 Users with creation permission can tap the number-and-plus control on a date to
 open **Add event** in a popup with the date selected. Close the popup to return
-to the calendar; without JavaScript, the form opens inside the selected day.
+to the calendar; there is no separate Add event button above the calendar.
+Without JavaScript, the form opens inside the selected day.
 New events default to all-day, with no time fields
 shown; uncheck **All day** to set times.
 Enter a title, optional location and owner, and select **Create event**. Dates and
-times use the WordPress site timezone. For all-day events, the end date is
-included and the time fields are ignored. Times that do not exist or occur
+times use the WordPress site timezone. New events must end in the future, but
+may already have started. For all-day events, the end date is
+included and the time fields are ignored. Event times are displayed in 24-hour
+format. Time entry controls may follow the device's regional settings. Set the
+site timezone under **Settings > General** to a city such as Copenhagen so
+daylight-saving changes are handled automatically. Times that do not exist or occur
 twice during daylight-saving transitions are rejected; choose an unambiguous
 time instead. Creation does not support recurring events.
 

@@ -65,6 +65,10 @@
 	margin-bottom: 1.25rem;
 }
 
+.cm-mail__month--bottom {
+	margin-top: 1.25rem;
+}
+
 .cm-mail__month label {
 	display: grid;
 	gap: .3rem;
@@ -106,6 +110,10 @@
 	border-radius: 14px;
 	background: linear-gradient(160deg, #f8fbff, #fff 60%);
 	box-shadow: 0 6px 20px rgba(31, 51, 82, .09);
+}
+
+.cm-calendar__create[hidden] {
+	display: none;
 }
 
 .cm-calendar__create-dialog {
@@ -631,6 +639,10 @@
 	grid-template-columns: repeat(var(--cm-lanes), minmax(var(--cm-lane-width), 1fr));
 }
 
+.cm-calendar__list--spanning .cm-calendar__events:not(.cm-calendar__events--spanning) {
+	max-width: var(--cm-visible-events-width);
+}
+
 .cm-calendar__span-placeholder {
 	min-height: 44px;
 	visibility: hidden;
@@ -710,6 +722,36 @@
 
 .cm-calendar__event:not(:only-child) .cm-calendar__event-time {
 	grid-column: 1 / -1;
+}
+
+@container (max-width: 32rem) {
+	.cm-calendar__event .cm-calendar__event-summary,
+	.cm-calendar__event:not(:only-child) .cm-calendar__event-summary {
+		grid-template-columns: minmax(0, 1fr) auto auto;
+		grid-template-areas:
+			"time owner toggle"
+			"title title title";
+		gap: .15rem;
+		padding: .3rem;
+	}
+
+	.cm-calendar__event .cm-calendar__event-time,
+	.cm-calendar__event:not(:only-child) .cm-calendar__event-time {
+		grid-area: time;
+		min-width: 0;
+	}
+
+	.cm-calendar__event-title {
+		grid-area: title;
+	}
+
+	.cm-calendar__owner-dot {
+		grid-area: owner;
+	}
+
+	.cm-calendar__event-toggle {
+		grid-area: toggle;
+	}
 }
 
 .cm-calendar__event-summary::-webkit-details-marker {

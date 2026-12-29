@@ -11,6 +11,7 @@
     "scripts": {
         "test": [
             "@php tests/calendar-test.php",
+            "@php tests/pwa-test.php",
             "node --test tests/calendar-scroll-test.js"
         ]
     },

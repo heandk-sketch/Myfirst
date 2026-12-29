@@ -83,6 +83,7 @@ function wp_safe_remote_request( $url, $args ): array {
 }
 function wp_enqueue_style( ...$args ): void {}
 function wp_enqueue_script( ...$args ): void { $GLOBALS['cm_test_scripts'][] = $args[0]; }
+function wp_unique_id( $prefix = '' ): string { static $id = 0; return $prefix . ++$id; }
 function wp_salt( $scheme ): string { return 'test-salt'; }
 function wp_nonce_field( $action, $name = '_wpnonce', $referer = true, $echo = true ): string { return '<input type="hidden" name="' . esc_attr( $name ) . '" value="' . esc_attr( $action ) . '" />'; }
 function selected( $value, $current, $echo = true ): string { return $value === $current ? ' selected="selected"' : ''; }
@@ -294,6 +295,16 @@ cm_test_assert( '2093-02-28' === $list->evaluate( 'string(' . $trip_fields . '[d
 $night_fields = '//li[@data-date="2093-03-29"]/ul/li[details/summary/strong="Night event"]/details/div/dl/div';
 cm_test_assert( '2093-03-28' === $list->evaluate( 'string(' . $night_fields . '[dt="Start date"]/dd)' ) && '23:00' === $list->evaluate( 'string(' . $night_fields . '[dt="Start time"]/dd)' ) && '2093-03-29' === $list->evaluate( 'string(' . $night_fields . '[dt="End date"]/dd)' ) && '03:00' === $list->evaluate( 'string(' . $night_fields . '[dt="End time"]/dd)' ) && 'Night event' === $list->evaluate( 'string(' . $night_fields . '[dt="Title"]/dd)' ), 'Timed details must show the full event dates and local times across daylight saving.' );
 $list_method = new ReflectionMethod( CM_Calendar::class, 'month_list' );
+$cm_test_options['time_format'] = 'g:i a';
+foreach ( array( array( '2026-12', '20261215T080000Z' ), array( '2026-07', '20260715T070000Z' ) ) as $time_case ) {
+	$timed_ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\nBEGIN:VEVENT\r\nUID:utc-event\r\nDTSTART:" . $time_case[1] . "\r\nDURATION:PT4H15M\r\nSUMMARY:UTC event\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+	$local_month = new DateTimeImmutable( $time_case[0] . '-01', wp_timezone() );
+	$timed_events = $events_method->invoke( null, array( $timed_ics ), $local_month, $local_month->modify( '+1 month' ) );
+	$timed_list = cm_test_calendar_dom( $list_method->invoke( null, $local_month, $timed_events ) );
+	$timed_event = '//li[@data-date="' . $time_case[0] . '-15"]/ul/li[details/summary/strong="UTC event"]/details';
+	cm_test_assert( '09:00' === $timed_list->evaluate( 'string(' . $timed_event . '/summary/span[contains(@class, "cm-calendar__event-time")])' ) && '09:00' === $timed_list->evaluate( 'string(' . $timed_event . '/div/dl/div[dt="Start time"]/dd)' ) && '13:15' === $timed_list->evaluate( 'string(' . $timed_event . '/div/dl/div[dt="End time"]/dd)' ), 'UTC events must use the site timezone and 24-hour time in summaries and details, regardless of the WordPress time format.' );
+}
+$cm_test_options['time_format'] = 'H:i';
 $scroll_events = array();
 foreach ( array( array( 22, 26 ), array( 23, 24 ), array( 24, 25 ), array( 24, 25 ), array( 25, 26 ), array( 25, 26 ), array( 25, 26 ) ) as $dates ) {
 	$scroll_events[] = array(
@@ -310,6 +321,10 @@ $truncated_list = $list_method->invoke( null, new DateTimeImmutable( '2093-03-01
 cm_test_assert( str_contains( $truncated_list, 'No events shown' ), 'Days in a truncated list must not falsely claim to have no events.' );
 cm_test_assert( str_contains( $html, 'value="2093-03"' ) && str_contains( $html, 'name="pc_app" value="controller-calendar"' ) && str_contains( $html, 'name="other[test]" value="&lt;value&gt;"' ), 'Month form must preserve and escape page query parameters.' );
 cm_test_assert( 1 === $list->query( '//form[contains(@class, "cm-mail__month")]/label/input[@data-cm-auto-submit]' )->length && 1 === $list->query( '//form[contains(@class, "cm-mail__month")]/noscript/button[@value="show"]' )->length, 'Month selection must auto-submit with a no-JavaScript fallback.' );
+$month_form_id = $list->evaluate( 'string(//form[contains(@class, "cm-mail__month")]/@id)' );
+cm_test_assert( '' !== $month_form_id && 1 === $list->query( '//form[@id="' . $month_form_id . '"]/button[@name="cm_month_nav" and @value="previous"]' )->length && 1 === $list->query( '//div[contains(@class, "cm-calendar__list")]/following-sibling::div[contains(@class, "cm-mail__month--bottom")]/button[@type="submit" and @name="cm_month_nav" and @value="next" and @form="' . $month_form_id . '"]' )->length && 0 === $list->query( '//form[@id="' . $month_form_id . '"]/button[@value="next"]' )->length, 'Previous and next navigation must appear above and below the calendar and submit the same form.' );
+$second_calendar = cm_test_calendar_dom( $calendar->render_calendar() );
+cm_test_assert( $month_form_id !== $second_calendar->evaluate( 'string(//form[contains(@class, "cm-mail__month")]/@id)' ), 'Multiple calendars must use distinct month form IDs.' );
 $body = $cm_test_requests[0][1]['body'];
 cm_test_assert( str_contains( $body, 'start="20930228T230000Z"' ) && str_contains( $body, 'end="20930331T220000Z"' ), 'The complete local month must be requested across daylight saving.' );
 cm_test_assert( 1 === $list->query( '//li[@data-date="2093-03-29"]//li[contains(., "March event") and contains(@style, "#c6def9")]' )->length, 'Unassigned events must be light blue.' );
@@ -400,6 +415,14 @@ cm_test_assert( str_contains( $html, 'value="2092-12"' ) && str_contains( $html,
 $_GET = array( 'cm_month' => '2024-02' );
 $leap_list = cm_test_calendar_dom( $calendar->render_calendar() );
 cm_test_assert( 29 === $leap_list->query( '//ol[contains(@class, "cm-calendar__days")]/li/time[@datetime]' )->length && 1 === $leap_list->query( '//li[@data-date="2024-02-29"]/time[@datetime="2024-02-29"]' )->length, 'Leap day must appear in the list.' );
+$month_test_xml = $cm_test_xml;
+$cm_test_xml = '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"/>';
+foreach ( array( '0001-01' => 'previous', '9998-12' => 'next' ) as $boundary_month => $disabled_navigation ) {
+	$_GET = array( 'cm_month' => $boundary_month );
+	$boundary_list = cm_test_calendar_dom( $calendar->render_calendar() );
+	cm_test_assert( 1 === $boundary_list->query( '//button[@name="cm_month_nav" and @value="' . $disabled_navigation . '" and @disabled]' )->length, 'Month navigation must remain disabled at the supported date boundaries.' );
+}
+$cm_test_xml = $month_test_xml;
 $cm_test_requests = array();
 foreach ( array( '2093-13', '2093-00', '0000-01', '9999-12', '2093-03<script>', array( '2093-03' ) ) as $bad_month ) {
 	$_GET = array( 'cm_month' => $bad_month );
@@ -455,6 +478,7 @@ cm_test_assert( ! str_contains( $readonly_html, 'name="cm_title"' ) && ! str_con
 $cm_test_selections[1]['can_create'] = true;
 $creation_form = cm_test_calendar_dom( $calendar->render_calendar() );
 cm_test_assert( 1 === $creation_form->query( '//form[input[@name="action" and @value="cm_create_event"]]/input[@name="cm_create_token"]' )->length && 1 === $creation_form->query( '//form//select[@name="cm_event_owner"]/option[@value="user-2"]' )->length, 'Creators must receive a session-bound form with owner choices.' );
+cm_test_assert( 1 === $creation_form->query( '//details[@id="cm-calendar-create" and @hidden and not(@open)]' )->length, 'The separate Add event control must be hidden until a date is selected.' );
 cm_test_assert( 1 === $creation_form->query( '//form//input[@name="cm_all_day" and @checked]' )->length, 'New events must default to all-day.' );
 cm_test_assert( 1 === $creation_form->query( '//details[@id="cm-calendar-create"]/button[@type="button" and @hidden and contains(@class, "cm-calendar__create-close")]' )->length, 'The creation popup must have a close button hidden in the no-JavaScript fallback.' );
 cm_test_assert( 2 === $creation_form->query( '//input[@name="cm_all_day"]/following-sibling::label[contains(@class, "cm-calendar__create-time")]/input[@type="time"]' )->length, 'Time fields must follow the all-day control so they can be hidden without JavaScript.' );
@@ -463,22 +487,26 @@ cm_test_assert( 1 === $creation_form->query( '//li[@data-date="2026-03-15"]/time
 $_GET['cm_create_date'] = '2026-03-15';
 $chosen_date_form = cm_test_calendar_dom( $calendar->render_calendar() );
 cm_test_assert( 1 === $chosen_date_form->query( '//details[@id="cm-calendar-create" and @open]//input[@name="cm_start_date" and @value="2026-03-15"]' )->length && 1 === $chosen_date_form->query( '//details[@id="cm-calendar-create"]//input[@name="cm_end_date" and @value="2026-03-15"]' )->length && 0 === $chosen_date_form->query( '//form[contains(@class, "cm-mail__month")]//input[@name="cm_create_date"]' )->length, 'Selecting a date must open the form with both dates set and must not affect month navigation.' );
+cm_test_assert( 1 === $chosen_date_form->query( '//details[@id="cm-calendar-create" and @open and not(@hidden)]' )->length, 'A date-selected form must remain visible without JavaScript.' );
 cm_test_assert( 1 === $chosen_date_form->query( '//li[@data-date="2026-03-15"]/details[@id="cm-calendar-create" and @open]' )->length, 'Without JavaScript the selected day must contain the open creation form.' );
 $_GET['cm_create_date'] = '2026-04-01';
 cm_test_assert( str_contains( $calendar->render_calendar(), 'Choose a valid date in the displayed month.' ), 'Dates outside the displayed month must be rejected.' );
 $_GET = array( 'cm_month' => '2026-03' );
 $token_method = new ReflectionMethod( CM_Calendar::class, 'creation_token' );
 $request_id = str_repeat( 'a', 32 );
+$local_today = new DateTimeImmutable( 'today', wp_timezone() );
+$creation_start = $local_today->modify( '+3 days' )->setTime( 12, 0 );
+$creation_end = $creation_start->modify( '+1 hour' );
 $_POST = array(
 	'_wpnonce' => 'cm_create_event_1',
 	'cm_request_id' => $request_id,
 	'cm_create_token' => $token_method->invoke( null, $account_id, $request_id ),
 	'cm_title' => 'Meeting, planning; review',
 	'cm_location' => 'Room 1',
-	'cm_start_date' => '2026-03-28',
-	'cm_end_date' => '2026-03-28',
-	'cm_start_time' => '10:00',
-	'cm_end_time' => '11:00',
+	'cm_start_date' => $creation_start->format( 'Y-m-d' ),
+	'cm_end_date' => $creation_end->format( 'Y-m-d' ),
+	'cm_start_time' => $creation_start->format( 'H:i' ),
+	'cm_end_time' => $creation_end->format( 'H:i' ),
 	'cm_event_owner' => 'user-2',
 	'cm_return' => '/calendar/',
 );
@@ -518,33 +546,64 @@ $_POST = $create_post;
 $_POST['cm_start_date'] = '2026-03-29';
 $_POST['cm_end_date'] = '2026-03-29';
 $_POST['cm_start_time'] = '02:30';
-cm_test_result( array( $calendar, 'create_event' ), 'Enter valid start and end dates and times. Ambiguous or nonexistent daylight-saving times are not supported.' );
+cm_test_result( array( $calendar, 'create_event' ), 'Enter valid dates and times ending in the future. Ambiguous or nonexistent daylight-saving times are not supported.' );
 cm_test_assert( empty( $cm_test_requests ), 'Nonexistent local times must not be written.' );
 $_POST = $create_post;
 $_POST['cm_start_date'] = '2026-10-25';
 $_POST['cm_end_date'] = '2026-10-25';
 $_POST['cm_start_time'] = '02:30';
 $_POST['cm_end_time'] = '03:30';
-cm_test_result( array( $calendar, 'create_event' ), 'Enter valid start and end dates and times. Ambiguous or nonexistent daylight-saving times are not supported.' );
+cm_test_result( array( $calendar, 'create_event' ), 'Enter valid dates and times ending in the future. Ambiguous or nonexistent daylight-saving times are not supported.' );
 $_POST = $create_post;
+$_POST['cm_start_date'] = $local_today->modify( '-3 days' )->format( 'Y-m-d' );
+$_POST['cm_end_date'] = $local_today->modify( '-2 days' )->format( 'Y-m-d' );
+cm_test_result( array( $calendar, 'create_event' ), 'This event has already ended. Choose a later end date or time.' );
+$recent_start = ( new DateTimeImmutable( 'now', wp_timezone() ) )->modify( '-10 minutes' );
+$recent_end = $recent_start->modify( '+5 minutes' );
+$_POST['cm_start_date'] = $recent_start->format( 'Y-m-d' );
+$_POST['cm_end_date'] = $recent_end->format( 'Y-m-d' );
+$_POST['cm_start_time'] = $recent_start->format( 'H:i:s' );
+$_POST['cm_end_time'] = $recent_end->format( 'H:i:s' );
+cm_test_result( array( $calendar, 'create_event' ), 'This event has already ended. Choose a later end date or time.' );
+$_POST['cm_all_day'] = '1';
+$_POST['cm_start_date'] = $local_today->modify( '-3 days' )->format( 'Y-m-d' );
+$_POST['cm_end_date'] = $local_today->modify( '-1 day' )->format( 'Y-m-d' );
+cm_test_result( array( $calendar, 'create_event' ), 'This event has already ended. Choose a later end date or time.' );
+cm_test_assert( empty( $cm_test_requests ), 'Ended timed and all-day events must be rejected before writing to one.com.' );
+$_POST = $create_post;
+$_POST['cm_end_time'] = '11:00';
+cm_test_result( array( $calendar, 'create_event' ), 'Enter valid dates and times ending in the future. Ambiguous or nonexistent daylight-saving times are not supported.' );
+cm_test_assert( empty( $cm_test_requests ), 'An end time before the start must remain invalid.' );
 $cm_test_status = 201;
+$_POST = $create_post;
+$_POST['cm_start_date'] = $local_today->modify( '-2 days' )->format( 'Y-m-d' );
+$_POST['cm_end_date'] = $local_today->modify( '+2 days' )->format( 'Y-m-d' );
+cm_test_result( array( $calendar, 'create_event' ), 'redirect' );
+cm_test_assert( 1 === count( $cm_test_requests ) && 'PUT' === $cm_test_requests[0][1]['method'], 'An ongoing timed event must still be creatable.' );
+$_POST['cm_all_day'] = '1';
+$_POST['cm_end_date'] = $local_today->format( 'Y-m-d' );
+$cm_test_requests = array();
+cm_test_result( array( $calendar, 'create_event' ), 'redirect' );
+cm_test_assert( 1 === count( $cm_test_requests ) && 'PUT' === $cm_test_requests[0][1]['method'], 'An all-day event ending today must still be creatable.' );
+$_POST = $create_post;
+$cm_test_requests = array();
 cm_test_result( array( $calendar, 'create_event' ), 'redirect' );
 $write = $cm_test_requests[0];
 $created = \Sabre\VObject\Reader::read( $write[1]['body'] );
 cm_test_assert( $url . '/' . $request_id . '.ics' === $write[0] && 'PUT' === $write[1]['method'] && '*' === $write[1]['headers']['If-None-Match'] && 0 === $write[1]['redirection'], 'Creation must target a new one.com resource without redirects or overwrites.' );
 cm_test_assert( $request_id . '@one-calendar' === (string) $created->VEVENT->UID && 'Meeting, planning; review' === (string) $created->VEVENT->SUMMARY && 'Room 1' === (string) $created->VEVENT->LOCATION, 'Created event must preserve escaped text and its generated UID.' );
-cm_test_assert( '2026-03-28 09:00' === $created->VEVENT->DTSTART->getDateTime()->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i' ), 'Timed events must use the site timezone.' );
+cm_test_assert( $creation_start->getTimestamp() === $created->VEVENT->DTSTART->getDateTime()->getTimestamp(), 'Timed events must use the site timezone.' );
 cm_test_assert( 'user-2' === $cm_test_options[ 'cm_calendar_owner_' . hash( 'sha256', $account_id . "\0" . $request_id . '@one-calendar' ) ], 'The chosen owner must be saved for the created event.' );
-cm_test_assert( str_ends_with( $cm_test_last_redirect, '#cm-date-2026-03-28' ), 'Creation must return to the event date.' );
+cm_test_assert( str_ends_with( $cm_test_last_redirect, '#cm-date-' . $creation_start->format( 'Y-m-d' ) ), 'Creation must return to the event date.' );
 $_POST = $create_post;
 $_POST['cm_all_day'] = '1';
-$_POST['cm_end_date'] = '2026-03-29';
+$_POST['cm_end_date'] = $creation_start->modify( '+1 day' )->format( 'Y-m-d' );
 $_POST['cm_event_owner'] = '';
 unset( $_POST['cm_start_time'], $_POST['cm_end_time'] );
 $cm_test_requests = array();
 cm_test_result( array( $calendar, 'create_event' ), 'redirect' );
 $created = \Sabre\VObject\Reader::read( $cm_test_requests[0][1]['body'] );
-cm_test_assert( ! $created->VEVENT->DTSTART->hasTime() && '20260330' === (string) $created->VEVENT->DTEND, 'All-day end dates must be inclusive in the form and exclusive in iCalendar.' );
+cm_test_assert( ! $created->VEVENT->DTSTART->hasTime() && $creation_start->modify( '+2 days' )->format( 'Ymd' ) === (string) $created->VEVENT->DTEND, 'All-day end dates must be inclusive in the form and exclusive in iCalendar.' );
 $cm_test_status = 412;
 cm_test_result( array( $calendar, 'create_event' ), 'Event creation was not confirmed. Check the calendar before trying again to avoid duplicates.' );
 $cm_test_status = 201;
@@ -666,7 +725,7 @@ $_POST = $change_post;
 $_POST['cm_end_date'] = '2000-01-01';
 $_POST['cm_start_date'] = '2000-01-01';
 $cm_test_requests = array();
-cm_test_result( array( $calendar, 'change_event' ), 'Enter valid dates and times ending in the future. Ambiguous or nonexistent daylight-saving times are not supported.' );
+cm_test_result( array( $calendar, 'change_event' ), 'This event has already ended. Choose a later end date or time.' );
 cm_test_assert( 1 === count( $cm_test_requests ), 'Saving cannot move an event entirely into the past.' );
 $_POST = $change_post;
 $_POST['cm_operation'] = 'delete';
