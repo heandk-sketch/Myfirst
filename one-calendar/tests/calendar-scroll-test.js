@@ -108,7 +108,7 @@ test( 'new event popup opens for a date, preserves drafts and restores the form 
 		'[name="cm_title"]': { value: 'Draft title' },
 	};
 	const summary = {
-		textContent: 'Add event',
+		textContent: 'Tilføj begivenhed',
 		focus: () => { focusCount++; },
 		addEventListener( name, callback ) { this[ name ] = callback; },
 	};
@@ -155,7 +155,7 @@ test( 'new event popup opens for a date, preserves drafts and restores the form 
 	link.click( { button: 0, preventDefault: () => { prevented = true; } } );
 	assert.equal( prevented, true );
 	assert.equal( dialog.open, true );
-	assert.equal( dialog['aria-label'], 'Add event' );
+	assert.equal( dialog['aria-label'], 'Tilføj begivenhed' );
 	assert.equal( details.parent, dialog );
 	assert.equal( details.open, true );
 	assert.equal( details.hidden, false );
@@ -183,7 +183,7 @@ function eventPopupCalendar( { hash = '', supported = true } = {} ) {
 	const events = [ 'Trip', 'Meeting' ].map( ( name, index ) => {
 		const summary = { addEventListener( type, callback ) { this[ type ] = callback; } };
 		const title = { textContent: name };
-		const header = { hidden: true, textContent: 'Event details Close' };
+		const header = { hidden: true, textContent: 'Begivenhedsdetaljer Luk' };
 		const close = { addEventListener( type, callback ) { this[ type ] = callback; } };
 		const confirmation = { checked: false };
 		const deletion = {

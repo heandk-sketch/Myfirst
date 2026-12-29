@@ -136,5 +136,5 @@ cm_pwa_assert( isset( $cm_pwa_actions['admin_notices'] ), 'Failed app registrati
 ob_start();
 end( $cm_pwa_actions['admin_notices'] )();
 $notice = ob_get_clean();
-cm_pwa_assert( str_contains( $notice, 'could not enable app installation' ), 'The registration failure notice must explain the problem.' );
+cm_pwa_assert( str_contains( $notice, 'kunne ikke aktivere app-installation' ), 'The registration failure notice must explain the problem.' );
 echo "One Calendar PWA tests passed.\n";

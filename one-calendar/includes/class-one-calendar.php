@@ -20,13 +20,13 @@ class CM_Calendar {
 			'192' => plugins_url( 'assets/images/icon-192.png', CM_PLUGIN_FILE ),
 			'512' => plugins_url( 'assets/images/icon-512.png', CM_PLUGIN_FILE ),
 		);
-		pc_register_access_plugin( self::ACCESS_KEY, __( 'Calendar', 'controller-calendar' ), 'controller_calendar', $icons, CM_PLUGIN_FILE );
+		pc_register_access_plugin( self::ACCESS_KEY, __( 'Kalender', 'controller-calendar' ), 'controller_calendar', $icons, CM_PLUGIN_FILE );
 		if ( ! function_exists( 'pc_register_pwa' ) || ! pc_register_pwa(
 			array(
 				'slug' => self::ACCESS_KEY,
 				'name' => __( 'One Calendar', 'controller-calendar' ),
-				'short_name' => __( 'Calendar', 'controller-calendar' ),
-				'description' => __( 'Shared calendar for Plugin Controller users.', 'controller-calendar' ),
+				'short_name' => __( 'Kalender', 'controller-calendar' ),
+				'description' => __( 'Delt kalender for brugere af Plugin Controller.', 'controller-calendar' ),
 				'shortcode' => 'controller_calendar',
 				'theme_color' => '#305fb1',
 				'background_color' => '#ffffff',
@@ -39,7 +39,7 @@ class CM_Calendar {
 		pc_register_admin_page(
 			array(
 				'slug' => self::ACCESS_KEY,
-				'title' => __( 'Calendar account', 'controller-calendar' ),
+				'title' => __( 'Kalenderkonto', 'controller-calendar' ),
 				'capability' => 'manage_options',
 				'callback' => array( $this, 'render_admin' ),
 			)
@@ -61,7 +61,7 @@ class CM_Calendar {
 
 	public function pwa_notice(): void {
 		if ( current_user_can( 'manage_options' ) ) {
-			echo '<div class="notice notice-error"><p>' . esc_html__( 'One Calendar could not enable app installation. Check or update Plugin Controller.', 'controller-calendar' ) . '</p></div>';
+			echo '<div class="notice notice-error"><p>' . esc_html__( 'One Calendar kunne ikke aktivere app-installation. Kontrollér eller opdatér Plugin Controller.', 'controller-calendar' ) . '</p></div>';
 		}
 	}
 
@@ -91,7 +91,7 @@ class CM_Calendar {
 		$colors = is_array( $colors ) ? $colors : array();
 		$palette = array( '#c2410c', '#047857', '#b91c1c', '#1d4ed8' );
 		$owners = array(
-			'everyone' => array( 'name' => __( 'Everybody', 'controller-calendar' ), 'color' => '#7c3aed' ),
+			'everyone' => array( 'name' => __( 'Alle', 'controller-calendar' ), 'color' => '#7c3aed' ),
 		);
 		foreach ( pc_get_local_access_users() as $user_id => $name ) {
 			$owners[ 'user-' . $user_id ] = array(
@@ -114,7 +114,7 @@ class CM_Calendar {
 	 */
 	public function save_owner_colors(): void {
 		if ( ! current_user_can( 'manage_options' ) || ! is_ssl() ) {
-			wp_die( esc_html__( 'Administrator access over HTTPS is required.', 'controller-calendar' ), '', array( 'response' => 403 ) );
+			wp_die( esc_html__( 'Administratoradgang via HTTPS er påkrævet.', 'controller-calendar' ), '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( 'cm_save_owner_colors' );
 		$submitted = isset( $_POST['cm_owner_colors'] ) && is_array( $_POST['cm_owner_colors'] ) ? wp_unslash( $_POST['cm_owner_colors'] ) : array();
@@ -122,12 +122,12 @@ class CM_Calendar {
 		$colors = is_array( $existing ) ? $existing : array();
 		foreach ( self::owners() as $key => $owner ) {
 			if ( ! isset( $submitted[ $key ] ) || ! is_string( $submitted[ $key ] ) || 1 !== preg_match( '/^#[a-fA-F0-9]{6}$/D', $submitted[ $key ] ) ) {
-				wp_die( esc_html__( 'Choose a valid colour for each owner.', 'controller-calendar' ) );
+				wp_die( esc_html__( 'Vælg en gyldig farve for hver ejer.', 'controller-calendar' ) );
 			}
 			$colors[ $key ] = strtolower( $submitted[ $key ] );
 		}
 		if ( $colors !== $existing && ! update_option( self::OWNER_COLORS_OPTION, $colors, false ) ) {
-			wp_die( esc_html__( 'Could not save owner colours.', 'controller-calendar' ) );
+			wp_die( esc_html__( 'Ejerfarverne kunne ikke gemmes.', 'controller-calendar' ) );
 		}
 		wp_safe_redirect( admin_url( 'admin.php?page=controller-calendar&cm_colors_saved=1' ) );
 		exit;
@@ -144,10 +144,10 @@ class CM_Calendar {
 		$account_id = self::account_id( $account );
 		$access = function_exists( 'pc_get_local_access_plugin_data' ) ? pc_get_local_access_plugin_data( self::ACCESS_KEY ) : null;
 		if ( ! is_ssl() || ! $user_id || ! function_exists( 'pc_local_user_can_access' ) || ! pc_local_user_can_access( self::ACCESS_KEY ) || '' === $account_id || ! is_array( $access ) || ! isset( $access['account_id'] ) || ! is_string( $access['account_id'] ) || ! hash_equals( $account_id, $access['account_id'] ) ) {
-			wp_die( esc_html__( 'You do not have access to this calendar.', 'controller-calendar' ), '', array( 'response' => 403 ) );
+			wp_die( esc_html__( 'Du har ikke adgang til denne kalender.', 'controller-calendar' ), '', array( 'response' => 403 ) );
 		}
 		if ( true !== ( $access['can_create'] ?? false ) ) {
-			wp_die( esc_html__( 'You do not have permission to change calendar events.', 'controller-calendar' ), '', array( 'response' => 403 ) );
+			wp_die( esc_html__( 'Du har ikke tilladelse til at ændre kalenderbegivenheder.', 'controller-calendar' ), '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( 'cm_assign_event_owner_' . $user_id );
 		$key = isset( $_POST['cm_event_key'] ) && is_string( $_POST['cm_event_key'] ) ? wp_unslash( $_POST['cm_event_key'] ) : '';
@@ -157,7 +157,7 @@ class CM_Calendar {
 		$date = isset( $_POST['cm_date'] ) && is_string( $_POST['cm_date'] ) ? wp_unslash( $_POST['cm_date'] ) : '';
 		$expected = hash_hmac( 'sha256', $account_id . "\0" . $key . "\0" . $instance . "\0" . $date, wp_salt( 'auth' ) );
 		if ( 1 !== preg_match( '/^[a-f0-9]{64}$/D', $key ) || 1 !== preg_match( '/^-?[0-9]{1,15}$/D', $instance ) || ! hash_equals( $expected, $signature ) || ( '' !== $owner && ! isset( self::owners()[ $owner ] ) ) ) {
-			wp_die( esc_html__( 'Invalid event or owner selection.', 'controller-calendar' ), '', array( 'response' => 400 ) );
+			wp_die( esc_html__( 'Ugyldigt valg af begivenhed eller ejer.', 'controller-calendar' ), '', array( 'response' => 400 ) );
 		}
 		try {
 			self::event_date( $date, false );
@@ -175,19 +175,19 @@ class CM_Calendar {
 			);
 		} catch ( RuntimeException | InvalidArgumentException | SodiumException | \Sabre\VObject\ParseException | \Sabre\VObject\InvalidDataException $exception ) {
 			error_log( 'Controller Calendar: could not verify event before assigning owner.' );
-			wp_die( esc_html__( 'Could not verify the event. Reload the calendar and try again.', 'controller-calendar' ), '', array( 'response' => 502 ) );
+			wp_die( esc_html__( 'Begivenheden kunne ikke kontrolleres. Genindlæs kalenderen, og prøv igen.', 'controller-calendar' ), '', array( 'response' => 502 ) );
 		}
 		if ( 1 !== count( $matches ) ) {
-			wp_die( esc_html__( 'Past or unavailable events cannot be changed.', 'controller-calendar' ), '', array( 'response' => 409 ) );
+			wp_die( esc_html__( 'Tidligere eller utilgængelige begivenheder kan ikke ændres.', 'controller-calendar' ), '', array( 'response' => 409 ) );
 		}
 		$option = 'cm_calendar_owner_' . $key;
 		$existing = get_option( $option, false );
 		if ( '' === $owner ) {
 			if ( false !== $existing && ! delete_option( $option ) ) {
-				wp_die( esc_html__( 'Could not remove the event owner.', 'controller-calendar' ) );
+				wp_die( esc_html__( 'Begivenhedens ejer kunne ikke fjernes.', 'controller-calendar' ) );
 			}
 		} elseif ( $owner !== $existing && ! update_option( $option, $owner, false ) ) {
-			wp_die( esc_html__( 'Could not save the event owner.', 'controller-calendar' ) );
+			wp_die( esc_html__( 'Begivenhedens ejer kunne ikke gemmes.', 'controller-calendar' ) );
 		}
 		$return = isset( $_POST['cm_return'] ) && is_string( $_POST['cm_return'] ) ? wp_unslash( $_POST['cm_return'] ) : '';
 		$return = wp_validate_redirect( $return, home_url( '/' ) );
@@ -258,14 +258,14 @@ class CM_Calendar {
 		$account_id = self::account_id( $account );
 		$access = function_exists( 'pc_get_local_access_plugin_data' ) ? pc_get_local_access_plugin_data( self::ACCESS_KEY ) : null;
 		if ( ! is_ssl() || ! $user_id || ! function_exists( 'pc_local_user_can_access' ) || ! pc_local_user_can_access( self::ACCESS_KEY ) || '' === $account_id || ! is_array( $access ) || true !== ( $access['can_create'] ?? false ) || ! isset( $access['account_id'] ) || ! is_string( $access['account_id'] ) || ! hash_equals( $account_id, $access['account_id'] ) ) {
-			wp_die( esc_html__( 'You do not have permission to change calendar events.', 'controller-calendar' ), '', array( 'response' => 403 ) );
+			wp_die( esc_html__( 'Du har ikke tilladelse til at ændre kalenderbegivenheder.', 'controller-calendar' ), '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( 'cm_change_event_' . $user_id );
 		$fields = array( 'cm_resource', 'cm_etag', 'cm_uid', 'cm_change_token', 'cm_operation', 'cm_confirm_delete', 'cm_title', 'cm_location', 'cm_event_owner', 'cm_original_owner', 'cm_start_date', 'cm_end_date', 'cm_start_time', 'cm_end_time', 'cm_all_day', 'cm_return' );
 		$input = array();
 		foreach ( $fields as $field ) {
 			if ( isset( $_POST[ $field ] ) && ! is_string( $_POST[ $field ] ) ) {
-				wp_die( esc_html__( 'Invalid event details.', 'controller-calendar' ), '', array( 'response' => 400 ) );
+				wp_die( esc_html__( 'Ugyldige oplysninger om begivenheden.', 'controller-calendar' ), '', array( 'response' => 400 ) );
 			}
 			$input[ $field ] = isset( $_POST[ $field ] ) ? wp_unslash( $_POST[ $field ] ) : '';
 		}
@@ -274,10 +274,10 @@ class CM_Calendar {
 		$uid = $input['cm_uid'];
 		$expected = self::change_token( $account_id, $url, $etag, $uid );
 		if ( '' === $url || ! self::strong_etag( $etag ) || '' === $uid || strlen( $uid ) > 1024 || '' === $expected || ! hash_equals( $expected, $input['cm_change_token'] ) || ! in_array( $input['cm_operation'], array( 'save', 'delete' ), true ) || ( 'delete' === $input['cm_operation'] && '1' !== $input['cm_confirm_delete'] ) ) {
-			wp_die( esc_html__( 'Invalid or expired event form. Reload the calendar.', 'controller-calendar' ), '', array( 'response' => 400 ) );
+			wp_die( esc_html__( 'Begivenhedsformularen er ugyldig eller udløbet. Genindlæs kalenderen.', 'controller-calendar' ), '', array( 'response' => 400 ) );
 		}
 		if ( ! is_readable( CM_PLUGIN_DIR . 'vendor/autoload.php' ) ) {
-			wp_die( esc_html__( 'Calendar dependencies are missing. Ask an administrator to install them.', 'controller-calendar' ), '', array( 'response' => 500 ) );
+			wp_die( esc_html__( 'Kalenderens afhængigheder mangler. Bed en administrator om at installere dem.', 'controller-calendar' ), '', array( 'response' => 500 ) );
 		}
 		require_once CM_PLUGIN_DIR . 'vendor/autoload.php';
 		try {
@@ -295,17 +295,17 @@ class CM_Calendar {
 			);
 		} catch ( RuntimeException | SodiumException $exception ) {
 			error_log( 'Controller Calendar: could not prepare an event change.' );
-			wp_die( esc_html__( 'Could not prepare the event change. Ask an administrator to check the server log.', 'controller-calendar' ), '', array( 'response' => 500 ) );
+			wp_die( esc_html__( 'Ændringen kunne ikke forberedes. Bed en administrator om at kontrollere serverloggen.', 'controller-calendar' ), '', array( 'response' => 500 ) );
 		}
 		if ( is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response ) ) {
-			wp_die( esc_html__( 'Could not retrieve the event. Reload the calendar and try again.', 'controller-calendar' ), '', array( 'response' => 502 ) );
+			wp_die( esc_html__( 'Begivenheden kunne ikke hentes. Genindlæs kalenderen, og prøv igen.', 'controller-calendar' ), '', array( 'response' => 502 ) );
 		}
 		if ( $etag !== wp_remote_retrieve_header( $response, 'etag' ) ) {
-			wp_die( esc_html__( 'This event changed. Reload the calendar before trying again.', 'controller-calendar' ), '', array( 'response' => 409 ) );
+			wp_die( esc_html__( 'Begivenheden er blevet ændret. Genindlæs kalenderen, før du prøver igen.', 'controller-calendar' ), '', array( 'response' => 409 ) );
 		}
 		$body = wp_remote_retrieve_body( $response );
 		if ( strlen( $body ) >= self::MAX_RESPONSE ) {
-			wp_die( esc_html__( 'The event is too large to change.', 'controller-calendar' ), '', array( 'response' => 502 ) );
+			wp_die( esc_html__( 'Begivenheden er for stor til at blive ændret.', 'controller-calendar' ), '', array( 'response' => 502 ) );
 		}
 		try {
 			$calendar = \Sabre\VObject\Reader::read( $body );
@@ -318,10 +318,10 @@ class CM_Calendar {
 			}
 			list( $old_start, $old_end ) = self::event_bounds( $event );
 		} catch ( InvalidArgumentException | RuntimeException | \Sabre\VObject\ParseException | \Sabre\VObject\InvalidDataException $exception ) {
-			wp_die( esc_html__( 'This event cannot be changed. Reload the calendar.', 'controller-calendar' ), '', array( 'response' => 409 ) );
+			wp_die( esc_html__( 'Begivenheden kan ikke ændres. Genindlæs kalenderen.', 'controller-calendar' ), '', array( 'response' => 409 ) );
 		}
 		if ( $old_end->getTimestamp() <= time() ) {
-			wp_die( esc_html__( 'Past events cannot be changed.', 'controller-calendar' ), '', array( 'response' => 409 ) );
+			wp_die( esc_html__( 'Tidligere begivenheder kan ikke ændres.', 'controller-calendar' ), '', array( 'response' => 409 ) );
 		}
 		$redirect_date = $old_start->setTimezone( wp_timezone() )->format( 'Y-m-d' );
 		$owner_option = 'cm_calendar_owner_' . hash( 'sha256', $account_id . "\0" . $uid );
@@ -331,23 +331,23 @@ class CM_Calendar {
 			$location = sanitize_text_field( $input['cm_location'] );
 			$all_day = '1' === $input['cm_all_day'];
 			if ( '' === $title || strlen( $title ) > 512 || strlen( $location ) > 512 ) {
-				wp_die( esc_html__( 'Enter a valid title and location.', 'controller-calendar' ), '', array( 'response' => 400 ) );
+				wp_die( esc_html__( 'Angiv en gyldig titel og et gyldigt sted.', 'controller-calendar' ), '', array( 'response' => 400 ) );
 			}
 			if ( $change_owner ) {
 				$current_owner = get_option( $owner_option, '' );
 				if ( ! is_string( $current_owner ) || ! hash_equals( $current_owner, $input['cm_original_owner'] ) ) {
-					wp_die( esc_html__( 'The event owner changed. Reload the calendar before trying again.', 'controller-calendar' ), '', array( 'response' => 409 ) );
+					wp_die( esc_html__( 'Begivenhedens ejer er ændret. Genindlæs kalenderen, før du prøver igen.', 'controller-calendar' ), '', array( 'response' => 409 ) );
 				}
 				if ( '' !== $input['cm_event_owner'] && ! isset( self::owners()[ $input['cm_event_owner'] ] ) && $input['cm_event_owner'] !== $current_owner ) {
-					wp_die( esc_html__( 'Choose a valid event owner.', 'controller-calendar' ), '', array( 'response' => 400 ) );
+					wp_die( esc_html__( 'Vælg en gyldig ejer til begivenheden.', 'controller-calendar' ), '', array( 'response' => 400 ) );
 				}
 			}
 			try {
 				list( $start, $end ) = self::event_range( $input['cm_start_date'] . ( $all_day ? '' : ' ' . $input['cm_start_time'] ), $input['cm_end_date'] . ( $all_day ? '' : ' ' . $input['cm_end_time'] ), $all_day );
 			} catch ( DomainException $exception ) {
-				wp_die( esc_html__( 'This event has already ended. Choose a later end date or time.', 'controller-calendar' ), '', array( 'response' => 400 ) );
+				wp_die( esc_html__( 'Begivenheden er allerede afsluttet. Vælg en senere slutdato eller et senere sluttidspunkt.', 'controller-calendar' ), '', array( 'response' => 400 ) );
 			} catch ( InvalidArgumentException $exception ) {
-				wp_die( esc_html__( 'Enter valid dates and times ending in the future. Ambiguous or nonexistent daylight-saving times are not supported.', 'controller-calendar' ), '', array( 'response' => 400 ) );
+				wp_die( esc_html__( 'Angiv gyldige datoer og tidspunkter, så begivenheden slutter i fremtiden. Tvetydige eller ikke-eksisterende tidspunkter ved skift til eller fra sommertid understøttes ikke.', 'controller-calendar' ), '', array( 'response' => 400 ) );
 			}
 			unset( $event->SUMMARY, $event->LOCATION, $event->DTSTART, $event->DTEND, $event->DURATION );
 			$event->add( 'SUMMARY', $title );
@@ -364,7 +364,7 @@ class CM_Calendar {
 			}
 			$sequence = isset( $event->SEQUENCE ) ? (string) $event->SEQUENCE : '0';
 			if ( 1 !== preg_match( '/^[0-9]{1,8}$/D', $sequence ) ) {
-				wp_die( esc_html__( 'This event has an invalid sequence and cannot be changed.', 'controller-calendar' ), '', array( 'response' => 409 ) );
+				wp_die( esc_html__( 'Begivenheden har et ugyldigt versionsnummer og kan ikke ændres.', 'controller-calendar' ), '', array( 'response' => 409 ) );
 			}
 			unset( $event->SEQUENCE, $event->DTSTAMP, $event->{'LAST-MODIFIED'} );
 			$event->add( 'SEQUENCE', (string) ( (int) $sequence + 1 ) );
@@ -375,7 +375,7 @@ class CM_Calendar {
 			$redirect_date = $input['cm_start_date'];
 		}
 		if ( $old_end->getTimestamp() <= time() ) {
-			wp_die( esc_html__( 'Past events cannot be changed.', 'controller-calendar' ), '', array( 'response' => 409 ) );
+			wp_die( esc_html__( 'Tidligere begivenheder kan ikke ændres.', 'controller-calendar' ), '', array( 'response' => 409 ) );
 		}
 		$headers = array( 'Authorization' => $authorization, 'If-Match' => $etag );
 		$args = array(
@@ -392,11 +392,11 @@ class CM_Calendar {
 		$response = wp_safe_remote_request( $url, $args );
 		$code = is_wp_error( $response ) ? 0 : wp_remote_retrieve_response_code( $response );
 		if ( 412 === $code ) {
-			wp_die( esc_html__( 'This event changed. Reload the calendar before trying again.', 'controller-calendar' ), '', array( 'response' => 409 ) );
+			wp_die( esc_html__( 'Begivenheden er blevet ændret. Genindlæs kalenderen, før du prøver igen.', 'controller-calendar' ), '', array( 'response' => 409 ) );
 		}
 		if ( ! in_array( $code, array( 200, 204 ), true ) ) {
 			error_log( 'Controller Calendar: event change was not confirmed by one.com.' );
-			wp_die( esc_html__( 'The event change was not confirmed. Check the calendar before trying again.', 'controller-calendar' ), '', array( 'response' => 502 ) );
+			wp_die( esc_html__( 'Ændringen er ikke bekræftet. Kontrollér kalenderen, før du prøver igen.', 'controller-calendar' ), '', array( 'response' => 502 ) );
 		}
 		if ( $change_owner && $input['cm_event_owner'] !== $current_owner ) {
 			$saved = '' === $input['cm_event_owner']
@@ -404,7 +404,7 @@ class CM_Calendar {
 				: update_option( $owner_option, $input['cm_event_owner'], false );
 			if ( ! $saved ) {
 				error_log( 'Controller Calendar: event changed but owner could not be saved.' );
-				wp_die( esc_html__( 'The event was saved, but its owner could not be saved. Reload the calendar and try again.', 'controller-calendar' ), '', array( 'response' => 500 ) );
+				wp_die( esc_html__( 'Begivenheden blev gemt, men ejeren kunne ikke gemmes. Genindlæs kalenderen, og prøv igen.', 'controller-calendar' ), '', array( 'response' => 500 ) );
 			}
 		}
 		$return = wp_validate_redirect( $input['cm_return'], home_url( '/' ) );
@@ -419,18 +419,18 @@ class CM_Calendar {
 		$account_id = self::account_id( $account );
 		$access = function_exists( 'pc_get_local_access_plugin_data' ) ? pc_get_local_access_plugin_data( self::ACCESS_KEY ) : null;
 		if ( ! is_ssl() || ! $user_id || ! function_exists( 'pc_local_user_can_access' ) || ! pc_local_user_can_access( self::ACCESS_KEY ) || '' === $account_id || ! is_array( $access ) || true !== ( $access['can_create'] ?? false ) || ! isset( $access['account_id'] ) || ! is_string( $access['account_id'] ) || ! hash_equals( $account_id, $access['account_id'] ) ) {
-			wp_die( esc_html__( 'You do not have permission to create calendar events.', 'controller-calendar' ), '', array( 'response' => 403 ) );
+			wp_die( esc_html__( 'Du har ikke tilladelse til at oprette kalenderbegivenheder.', 'controller-calendar' ), '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( 'cm_create_event_' . $user_id );
 		$id = isset( $_POST['cm_request_id'] ) && is_string( $_POST['cm_request_id'] ) ? wp_unslash( $_POST['cm_request_id'] ) : '';
 		$token = isset( $_POST['cm_create_token'] ) && is_string( $_POST['cm_create_token'] ) ? wp_unslash( $_POST['cm_create_token'] ) : '';
 		$expected = self::creation_token( $account_id, $id );
 		if ( 1 !== preg_match( '/^[a-f0-9]{32}$/D', $id ) || '' === $expected || ! hash_equals( $expected, $token ) ) {
-			wp_die( esc_html__( 'The event form has expired. Reload the calendar and try again.', 'controller-calendar' ), '', array( 'response' => 403 ) );
+			wp_die( esc_html__( 'Begivenhedsformularen er udløbet. Genindlæs kalenderen, og prøv igen.', 'controller-calendar' ), '', array( 'response' => 403 ) );
 		}
 		foreach ( array( 'cm_title', 'cm_location', 'cm_event_owner', 'cm_start_date', 'cm_end_date', 'cm_start_time', 'cm_end_time', 'cm_all_day' ) as $field ) {
 			if ( isset( $_POST[ $field ] ) && ! is_string( $_POST[ $field ] ) ) {
-				wp_die( esc_html__( 'Invalid event details.', 'controller-calendar' ), '', array( 'response' => 400 ) );
+				wp_die( esc_html__( 'Ugyldige oplysninger om begivenheden.', 'controller-calendar' ), '', array( 'response' => 400 ) );
 			}
 		}
 		$title = isset( $_POST['cm_title'] ) ? sanitize_text_field( wp_unslash( $_POST['cm_title'] ) ) : '';
@@ -442,17 +442,17 @@ class CM_Calendar {
 		$end_time = isset( $_POST['cm_end_time'] ) && is_string( $_POST['cm_end_time'] ) ? wp_unslash( $_POST['cm_end_time'] ) : '';
 		$all_day = isset( $_POST['cm_all_day'] ) && '1' === $_POST['cm_all_day'];
 		if ( '' === $title || strlen( $title ) > 512 || strlen( $location ) > 512 || ( '' !== $owner && ! isset( self::owners()[ $owner ] ) ) ) {
-			wp_die( esc_html__( 'Enter a valid title, location and owner.', 'controller-calendar' ), '', array( 'response' => 400 ) );
+			wp_die( esc_html__( 'Angiv en gyldig titel, et gyldigt sted og en gyldig ejer.', 'controller-calendar' ), '', array( 'response' => 400 ) );
 		}
 		try {
 			list( $start, $end ) = self::event_range( $start_date . ( $all_day ? '' : ' ' . $start_time ), $end_date . ( $all_day ? '' : ' ' . $end_time ), $all_day );
 		} catch ( DomainException $exception ) {
-			wp_die( esc_html__( 'This event has already ended. Choose a later end date or time.', 'controller-calendar' ), '', array( 'response' => 400 ) );
+			wp_die( esc_html__( 'Begivenheden er allerede afsluttet. Vælg en senere slutdato eller et senere sluttidspunkt.', 'controller-calendar' ), '', array( 'response' => 400 ) );
 		} catch ( InvalidArgumentException $exception ) {
-			wp_die( esc_html__( 'Enter valid dates and times ending in the future. Ambiguous or nonexistent daylight-saving times are not supported.', 'controller-calendar' ), '', array( 'response' => 400 ) );
+			wp_die( esc_html__( 'Angiv gyldige datoer og tidspunkter, så begivenheden slutter i fremtiden. Tvetydige eller ikke-eksisterende tidspunkter ved skift til eller fra sommertid understøttes ikke.', 'controller-calendar' ), '', array( 'response' => 400 ) );
 		}
 		if ( ! is_readable( CM_PLUGIN_DIR . 'vendor/autoload.php' ) ) {
-			wp_die( esc_html__( 'Calendar dependencies are missing. Ask an administrator to install them.', 'controller-calendar' ), '', array( 'response' => 500 ) );
+			wp_die( esc_html__( 'Kalenderens afhængigheder mangler. Bed en administrator om at installere dem.', 'controller-calendar' ), '', array( 'response' => 500 ) );
 		}
 		require_once CM_PLUGIN_DIR . 'vendor/autoload.php';
 		$uid = $id . '@one-calendar';
@@ -492,15 +492,15 @@ class CM_Calendar {
 			);
 		} catch ( RuntimeException | SodiumException $exception ) {
 			error_log( 'Controller Calendar: event creation could not be prepared.' );
-			wp_die( esc_html__( 'Could not prepare the event. Ask an administrator to check the server log.', 'controller-calendar' ), '', array( 'response' => 500 ) );
+			wp_die( esc_html__( 'Begivenheden kunne ikke forberedes. Bed en administrator om at kontrollere serverloggen.', 'controller-calendar' ), '', array( 'response' => 500 ) );
 		}
 		if ( is_wp_error( $response ) || 201 !== wp_remote_retrieve_response_code( $response ) ) {
 			error_log( 'Controller Calendar: event creation was not confirmed by one.com.' );
-			wp_die( esc_html__( 'Event creation was not confirmed. Check the calendar before trying again to avoid duplicates.', 'controller-calendar' ), '', array( 'response' => 502 ) );
+			wp_die( esc_html__( 'Oprettelsen af begivenheden er ikke bekræftet. Kontrollér kalenderen, før du prøver igen, så du undgår dubletter.', 'controller-calendar' ), '', array( 'response' => 502 ) );
 		}
 		if ( '' !== $owner && ! update_option( 'cm_calendar_owner_' . hash( 'sha256', $account_id . "\0" . $uid ), $owner, false ) ) {
 			error_log( 'Controller Calendar: event created but owner could not be saved.' );
-			wp_die( esc_html__( 'The event was created, but its owner could not be saved. Open the calendar to assign the owner; do not create the event again.', 'controller-calendar' ), '', array( 'response' => 500 ) );
+			wp_die( esc_html__( 'Begivenheden blev oprettet, men ejeren kunne ikke gemmes. Åbn kalenderen for at tildele ejeren; opret ikke begivenheden igen.', 'controller-calendar' ), '', array( 'response' => 500 ) );
 		}
 		$return = isset( $_POST['cm_return'] ) && is_string( $_POST['cm_return'] ) ? wp_unslash( $_POST['cm_return'] ) : '';
 		$return = wp_validate_redirect( $return, home_url( '/' ) );
@@ -519,9 +519,9 @@ class CM_Calendar {
 		$original_user = isset( $entry['user_id'] ) ? (int) $entry['user_id'] : 0;
 		?>
 		<p>
-			<label for="cm-calendar-selection-<?php echo esc_attr( (string) $slot ); ?>"><?php esc_html_e( 'Calendar account', 'controller-calendar' ); ?></label>
+			<label for="cm-calendar-selection-<?php echo esc_attr( (string) $slot ); ?>"><?php esc_html_e( 'Kalenderkonto', 'controller-calendar' ); ?></label>
 			<select id="cm-calendar-selection-<?php echo esc_attr( (string) $slot ); ?>" name="cm_calendar_selection[<?php echo esc_attr( (string) $slot ); ?>]">
-				<option value=""><?php esc_html_e( 'Select a calendar account', 'controller-calendar' ); ?></option>
+				<option value=""><?php esc_html_e( 'Vælg en kalenderkonto', 'controller-calendar' ); ?></option>
 				<?php if ( '' !== $id ) : ?>
 					<option value="<?php echo esc_attr( $id ); ?>" <?php selected( $selection, $id ); ?>><?php echo esc_html( $account['email'] ); ?></option>
 				<?php endif; ?>
@@ -529,9 +529,9 @@ class CM_Calendar {
 			<input type="hidden" name="cm_calendar_original_user[<?php echo esc_attr( (string) $slot ); ?>]" value="<?php echo esc_attr( (string) $original_user ); ?>" />
 			<input type="hidden" name="cm_calendar_original_selection[<?php echo esc_attr( (string) $slot ); ?>]" value="<?php echo esc_attr( $selection ); ?>" />
 			<br />
-			<label><input type="checkbox" name="cm_calendar_create[<?php echo esc_attr( (string) $slot ); ?>]" value="1" <?php checked( '' !== $id && $id === $selection && true === ( $entry['plugin_data'][ self::ACCESS_KEY ]['can_create'] ?? false ) ); ?> /> <?php esc_html_e( 'Allow creating, editing and deleting calendar events', 'controller-calendar' ); ?></label>
+			<label><input type="checkbox" name="cm_calendar_create[<?php echo esc_attr( (string) $slot ); ?>]" value="1" <?php checked( '' !== $id && $id === $selection && true === ( $entry['plugin_data'][ self::ACCESS_KEY ]['can_create'] ?? false ) ); ?> /> <?php esc_html_e( 'Tillad oprettelse, redigering og sletning af kalenderbegivenheder', 'controller-calendar' ); ?></label>
 			<?php if ( '' === $id ) : ?>
-				<span class="description"><?php esc_html_e( 'Configure the calendar account before granting access.', 'controller-calendar' ); ?></span>
+				<span class="description"><?php esc_html_e( 'Konfigurér kalenderkontoen, før du giver adgang.', 'controller-calendar' ); ?></span>
 			<?php endif; ?>
 		</p>
 		<?php
@@ -555,12 +555,12 @@ class CM_Calendar {
 		$selection = isset( $_POST['cm_calendar_selection'][ $slot ] ) && is_string( $_POST['cm_calendar_selection'][ $slot ] ) ? wp_unslash( $_POST['cm_calendar_selection'][ $slot ] ) : '';
 		$account_id = self::account_id( get_option( self::ACCOUNT_OPTION, false ) );
 		if ( '' === $account_id || '' === $selection || ! hash_equals( $account_id, $selection ) ) {
-			return new WP_Error( 'cm_calendar_selection', __( 'Select the configured calendar account for every user with Calendar access.', 'controller-calendar' ) );
+			return new WP_Error( 'cm_calendar_selection', __( 'Vælg den konfigurerede kalenderkonto for alle brugere med adgang til Kalender.', 'controller-calendar' ) );
 		}
 		$original_user = isset( $_POST['cm_calendar_original_user'][ $slot ] ) ? absint( $_POST['cm_calendar_original_user'][ $slot ] ) : 0;
 		$original_selection = isset( $_POST['cm_calendar_original_selection'][ $slot ] ) && is_string( $_POST['cm_calendar_original_selection'][ $slot ] ) ? wp_unslash( $_POST['cm_calendar_original_selection'][ $slot ] ) : '';
 		if ( $original_user && $original_user !== (int) $entry['user_id'] && $original_selection === $selection ) {
-			return new WP_Error( 'cm_calendar_user_changed', __( 'Save the changed user without Calendar access first, then select the calendar for that user.', 'controller-calendar' ) );
+			return new WP_Error( 'cm_calendar_user_changed', __( 'Gem først den ændrede bruger uden adgang til Kalender. Vælg derefter kalenderen for brugeren.', 'controller-calendar' ) );
 		}
 		$can_create = isset( $_POST['cm_calendar_create'][ $slot ] ) && '1' === wp_unslash( $_POST['cm_calendar_create'][ $slot ] );
 		$entry['plugin_data'][ self::ACCESS_KEY ] = array( 'account_id' => $account_id, 'can_create' => $can_create );
@@ -592,7 +592,7 @@ class CM_Calendar {
 	}
 
 	public function cleanup_notice(): void {
-		echo '<div class="notice notice-error"><p>' . esc_html__( 'Could not remove the old one.com mailbox credentials. Check the server log.', 'controller-calendar' ) . '</p></div>';
+		echo '<div class="notice notice-error"><p>' . esc_html__( 'De gamle loginoplysninger til one.com-mailboksen kunne ikke fjernes. Kontrollér serverloggen.', 'controller-calendar' ) . '</p></div>';
 	}
 
 	public function disable_cache(): void {
@@ -713,7 +713,7 @@ class CM_Calendar {
 
 	public function render_admin(): void {
 		if ( ! current_user_can( 'manage_options' ) || ! is_ssl() ) {
-			wp_die( esc_html__( 'Administrator access over HTTPS is required.', 'controller-calendar' ), '', array( 'response' => 403 ) );
+			wp_die( esc_html__( 'Administratoradgang via HTTPS er påkrævet.', 'controller-calendar' ), '', array( 'response' => 403 ) );
 		}
 		$account = get_option( self::ACCOUNT_OPTION, array() );
 		$account = is_array( $account ) ? $account : array();
@@ -721,32 +721,32 @@ class CM_Calendar {
 		$url = isset( $account['url'] ) && is_string( $account['url'] ) ? $account['url'] : '';
 		?>
 		<div class="wrap">
-			<h1><?php esc_html_e( 'Calendar account', 'controller-calendar' ); ?></h1>
-			<p><?php esc_html_e( 'In Local Access, select this calendar for each user who should see it. The password may also give access to your email.', 'controller-calendar' ); ?></p>
+			<h1><?php esc_html_e( 'Kalenderkonto', 'controller-calendar' ); ?></h1>
+			<p><?php esc_html_e( 'Vælg denne kalender under Lokal adgang for hver bruger, der skal kunne se den. Adgangskoden kan også give adgang til din e-mail.', 'controller-calendar' ); ?></p>
 			<?php
 			try {
 				self::key();
 			} catch ( RuntimeException $exception ) {
-				echo '<div class="notice notice-error"><p>' . esc_html__( 'Configure a valid CM_MAIL_KEY and enable sodium before saving. See the plugin README.', 'controller-calendar' ) . '</p></div>';
+				echo '<div class="notice notice-error"><p>' . esc_html__( 'Konfigurér en gyldig CM_MAIL_KEY, og aktivér sodium, før du gemmer. Se pluginnets README-fil.', 'controller-calendar' ) . '</p></div>';
 			}
 			?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<input type="hidden" name="action" value="cm_save_calendar" />
 				<?php wp_nonce_field( 'cm_save_calendar' ); ?>
 				<table class="form-table">
-					<tr><th><label for="cm-calendar-email"><?php esc_html_e( 'one.com email address', 'controller-calendar' ); ?></label></th><td><input class="regular-text" type="email" id="cm-calendar-email" name="cm_email" value="<?php echo esc_attr( $email ); ?>" autocomplete="username" /></td></tr>
-					<tr><th><label for="cm-calendar-url"><?php esc_html_e( 'CalDAV calendar URL', 'controller-calendar' ); ?></label></th><td><input class="regular-text" type="url" id="cm-calendar-url" name="cm_url" value="<?php echo esc_attr( $url ); ?>" /><p class="description"><?php esc_html_e( 'In one.com Webmail, open the calendar settings and choose Show CalDAV URL.', 'controller-calendar' ); ?></p></td></tr>
-					<tr><th><label for="cm-calendar-password"><?php esc_html_e( 'one.com password', 'controller-calendar' ); ?></label></th><td><input class="regular-text" type="password" id="cm-calendar-password" name="cm_password" value="" autocomplete="new-password" /><p class="description"><?php esc_html_e( 'Leave blank to keep the saved password for the same email address and calendar URL.', 'controller-calendar' ); ?></p></td></tr>
+					<tr><th><label for="cm-calendar-email"><?php esc_html_e( 'E-mailadresse til one.com', 'controller-calendar' ); ?></label></th><td><input class="regular-text" type="email" id="cm-calendar-email" name="cm_email" value="<?php echo esc_attr( $email ); ?>" autocomplete="username" /></td></tr>
+					<tr><th><label for="cm-calendar-url"><?php esc_html_e( 'CalDAV-adresse til kalenderen', 'controller-calendar' ); ?></label></th><td><input class="regular-text" type="url" id="cm-calendar-url" name="cm_url" value="<?php echo esc_attr( $url ); ?>" /><p class="description"><?php esc_html_e( 'Åbn kalenderindstillingerne i one.com Webmail, og vælg Vis CalDAV-adresse.', 'controller-calendar' ); ?></p></td></tr>
+					<tr><th><label for="cm-calendar-password"><?php esc_html_e( 'Adgangskode til one.com', 'controller-calendar' ); ?></label></th><td><input class="regular-text" type="password" id="cm-calendar-password" name="cm_password" value="" autocomplete="new-password" /><p class="description"><?php esc_html_e( 'Lad feltet stå tomt for at beholde den gemte adgangskode, når e-mailadressen og kalenderadressen er uændrede.', 'controller-calendar' ); ?></p></td></tr>
 				</table>
-				<button class="button button-primary" type="submit" name="cm_operation" value="save"><?php esc_html_e( 'Save calendar', 'controller-calendar' ); ?></button>
+				<button class="button button-primary" type="submit" name="cm_operation" value="save"><?php esc_html_e( 'Gem kalender', 'controller-calendar' ); ?></button>
 				<?php if ( '' !== $email ) : ?>
-					<button class="button" type="submit" name="cm_operation" value="delete"><?php esc_html_e( 'Delete calendar credentials', 'controller-calendar' ); ?></button>
+					<button class="button" type="submit" name="cm_operation" value="delete"><?php esc_html_e( 'Slet kalenderens loginoplysninger', 'controller-calendar' ); ?></button>
 				<?php endif; ?>
 			</form>
-			<h2><?php esc_html_e( 'Event owner colours', 'controller-calendar' ); ?></h2>
-			<p><?php esc_html_e( 'Choose a colour for each local user and for Everybody. Events without an owner are light blue.', 'controller-calendar' ); ?></p>
+			<h2><?php esc_html_e( 'Farver for begivenhedsejere', 'controller-calendar' ); ?></h2>
+			<p><?php esc_html_e( 'Vælg en farve for hver lokal bruger og for Alle. Begivenheder uden en ejer vises med lyseblå farve.', 'controller-calendar' ); ?></p>
 			<?php if ( isset( $_GET['cm_colors_saved'] ) && is_string( $_GET['cm_colors_saved'] ) && '1' === sanitize_text_field( wp_unslash( $_GET['cm_colors_saved'] ) ) ) : ?>
-				<div class="notice notice-success"><p><?php esc_html_e( 'Owner colours saved.', 'controller-calendar' ); ?></p></div>
+				<div class="notice notice-success"><p><?php esc_html_e( 'Ejerfarverne er gemt.', 'controller-calendar' ); ?></p></div>
 			<?php endif; ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<input type="hidden" name="action" value="cm_save_owner_colors" />
@@ -759,7 +759,7 @@ class CM_Calendar {
 						</tr>
 					<?php endforeach; ?>
 				</table>
-				<button class="button button-primary" type="submit"><?php esc_html_e( 'Save owner colours', 'controller-calendar' ); ?></button>
+				<button class="button button-primary" type="submit"><?php esc_html_e( 'Gem ejerfarver', 'controller-calendar' ); ?></button>
 			</form>
 		</div>
 		<?php
@@ -767,21 +767,21 @@ class CM_Calendar {
 
 	public function save_account(): void {
 		if ( ! current_user_can( 'manage_options' ) || ! is_ssl() ) {
-			wp_die( esc_html__( 'Administrator access over HTTPS is required.', 'controller-calendar' ), '', array( 'response' => 403 ) );
+			wp_die( esc_html__( 'Administratoradgang via HTTPS er påkrævet.', 'controller-calendar' ), '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( 'cm_save_calendar' );
 		$operation = isset( $_POST['cm_operation'] ) && is_string( $_POST['cm_operation'] ) ? wp_unslash( $_POST['cm_operation'] ) : '';
 		$existing = get_option( self::ACCOUNT_OPTION, false );
 		if ( 'delete' === $operation ) {
 			if ( false !== $existing && ! delete_option( self::ACCOUNT_OPTION ) ) {
-				wp_die( esc_html__( 'Could not delete the calendar credentials.', 'controller-calendar' ) );
+				wp_die( esc_html__( 'Kalenderens loginoplysninger kunne ikke slettes.', 'controller-calendar' ) );
 			}
 		} elseif ( 'save' === $operation ) {
 			$email = isset( $_POST['cm_email'] ) && is_string( $_POST['cm_email'] ) ? trim( wp_unslash( $_POST['cm_email'] ) ) : '';
 			$url = isset( $_POST['cm_url'] ) && is_string( $_POST['cm_url'] ) ? trim( wp_unslash( $_POST['cm_url'] ) ) : '';
 			$password = isset( $_POST['cm_password'] ) && is_string( $_POST['cm_password'] ) ? wp_unslash( $_POST['cm_password'] ) : '';
 			if ( ! is_email( $email ) || strlen( $email ) > 254 || ! self::valid_url( $url ) || strlen( $password ) > 4096 || preg_match( '/[\r\n\x00]/', $password ) ) {
-				wp_die( esc_html__( 'Enter a valid email address, one.com CalDAV URL and password.', 'controller-calendar' ) );
+				wp_die( esc_html__( 'Angiv en gyldig e-mailadresse, CalDAV-adresse til one.com og adgangskode.', 'controller-calendar' ) );
 			}
 			try {
 				if ( '' !== $password ) {
@@ -790,7 +790,7 @@ class CM_Calendar {
 					self::decrypt( $existing['password'], $email, $url );
 					$encrypted = $existing['password'];
 				} else {
-					wp_die( esc_html__( 'Enter the password for this calendar.', 'controller-calendar' ) );
+					wp_die( esc_html__( 'Angiv adgangskoden til denne kalender.', 'controller-calendar' ) );
 				}
 				$same_account = is_array( $existing ) && ( $existing['email'] ?? null ) === $email && ( $existing['url'] ?? null ) === $url && '' !== self::account_id( $existing );
 				$account = array( 'email' => $email, 'url' => $url, 'password' => $encrypted );
@@ -804,10 +804,10 @@ class CM_Calendar {
 				}
 			} catch ( RuntimeException | SodiumException $exception ) {
 				error_log( 'Controller Calendar: could not save calendar credentials.' );
-				wp_die( esc_html__( 'Could not save the calendar credentials. Check the encryption key and server log.', 'controller-calendar' ) );
+				wp_die( esc_html__( 'Kalenderens loginoplysninger kunne ikke gemmes. Kontrollér krypteringsnøglen og serverloggen.', 'controller-calendar' ) );
 			}
 		} else {
-			wp_die( esc_html__( 'Invalid operation.', 'controller-calendar' ) );
+			wp_die( esc_html__( 'Ugyldig handling.', 'controller-calendar' ) );
 		}
 		wp_safe_redirect( admin_url( 'admin.php?page=controller-calendar' ) );
 		exit;
@@ -903,7 +903,7 @@ class CM_Calendar {
 					'start' => $event_start,
 					'end' => $event_end,
 					'all_day' => $all_day,
-					'title' => isset( $event->SUMMARY ) && '' !== trim( (string) $event->SUMMARY ) ? (string) $event->SUMMARY : __( '(No title)', 'controller-calendar' ),
+					'title' => isset( $event->SUMMARY ) && '' !== trim( (string) $event->SUMMARY ) ? (string) $event->SUMMARY : __( '(Ingen titel)', 'controller-calendar' ),
 					'place' => isset( $event->LOCATION ) ? (string) $event->LOCATION : '',
 					'url' => is_string( $resource ) ? '' : $resource['url'],
 					'etag' => is_string( $resource ) ? '' : $resource['etag'],
@@ -938,24 +938,24 @@ class CM_Calendar {
 		$id = bin2hex( random_bytes( 16 ) );
 		$token = self::creation_token( $account_id, $id );
 		if ( '' === $token ) {
-			return '<p role="alert">' . esc_html__( 'Could not open the event form. Log in again.', 'controller-calendar' ) . '</p>';
+			return '<p role="alert">' . esc_html__( 'Begivenhedsformularen kunne ikke åbnes. Log ind igen.', 'controller-calendar' ) . '</p>';
 		}
 		$return = isset( $_SERVER['REQUEST_URI'] ) && is_string( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '';
-		$output = '<details id="cm-calendar-create" class="cm-calendar__create"' . ( $open ? ' open' : ' hidden' ) . '><summary>' . esc_html__( 'Add event', 'controller-calendar' ) . '</summary><button type="button" class="cm-calendar__create-close" hidden>' . esc_html__( 'Close', 'controller-calendar' ) . '</button><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+		$output = '<details id="cm-calendar-create" class="cm-calendar__create"' . ( $open ? ' open' : ' hidden' ) . '><summary>' . esc_html__( 'Tilføj begivenhed', 'controller-calendar' ) . '</summary><button type="button" class="cm-calendar__create-close" hidden>' . esc_html__( 'Luk', 'controller-calendar' ) . '</button><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		$output .= wp_nonce_field( 'cm_create_event_' . $user_id, '_wpnonce', false, false );
 		$output .= '<input type="hidden" name="action" value="cm_create_event" /><input type="hidden" name="cm_request_id" value="' . esc_attr( $id ) . '" /><input type="hidden" name="cm_create_token" value="' . esc_attr( $token ) . '" /><input type="hidden" name="cm_return" value="' . esc_attr( $return ) . '" />';
-		$output .= '<input class="cm-calendar__all-day" type="checkbox" id="cm-all-day-' . esc_attr( $id ) . '" name="cm_all_day" value="1" checked /><label class="cm-calendar__create-checkbox" for="cm-all-day-' . esc_attr( $id ) . '">' . esc_html__( 'All day (end date included)', 'controller-calendar' ) . '</label>';
-		$output .= '<label class="cm-calendar__create-wide">' . esc_html__( 'Title', 'controller-calendar' ) . ' <input type="text" name="cm_title" maxlength="128" required /></label>';
-		$output .= '<label>' . esc_html__( 'Start date', 'controller-calendar' ) . ' <input type="date" name="cm_start_date" min="0001-01-01" max="9998-12-31" value="' . esc_attr( $date ) . '" required /></label>';
-		$output .= '<label class="cm-calendar__create-time">' . esc_html__( 'Start time', 'controller-calendar' ) . ' <input type="time" name="cm_start_time" value="09:00" /></label>';
-		$output .= '<label>' . esc_html__( 'End date', 'controller-calendar' ) . ' <input type="date" name="cm_end_date" min="0001-01-01" max="9998-12-31" value="' . esc_attr( $date ) . '" required /></label>';
-		$output .= '<label class="cm-calendar__create-time">' . esc_html__( 'End time', 'controller-calendar' ) . ' <input type="time" name="cm_end_time" value="10:00" /></label>';
-		$output .= '<label class="cm-calendar__create-wide">' . esc_html__( 'Location (optional)', 'controller-calendar' ) . ' <input type="text" name="cm_location" maxlength="128" /></label>';
-		$output .= '<label>' . esc_html__( 'Owner', 'controller-calendar' ) . ' <select name="cm_event_owner"><option value="">' . esc_html__( 'No owner', 'controller-calendar' ) . '</option>';
+		$output .= '<input class="cm-calendar__all-day" type="checkbox" id="cm-all-day-' . esc_attr( $id ) . '" name="cm_all_day" value="1" checked /><label class="cm-calendar__create-checkbox" for="cm-all-day-' . esc_attr( $id ) . '">' . esc_html__( 'Hele dagen (slutdato medregnet)', 'controller-calendar' ) . '</label>';
+		$output .= '<label class="cm-calendar__create-wide">' . esc_html__( 'Titel', 'controller-calendar' ) . ' <input type="text" name="cm_title" maxlength="128" required /></label>';
+		$output .= '<label>' . esc_html__( 'Startdato', 'controller-calendar' ) . ' <input type="date" name="cm_start_date" min="0001-01-01" max="9998-12-31" value="' . esc_attr( $date ) . '" required /></label>';
+		$output .= '<label class="cm-calendar__create-time">' . esc_html__( 'Starttidspunkt', 'controller-calendar' ) . ' <input type="time" name="cm_start_time" value="09:00" /></label>';
+		$output .= '<label>' . esc_html__( 'Slutdato', 'controller-calendar' ) . ' <input type="date" name="cm_end_date" min="0001-01-01" max="9998-12-31" value="' . esc_attr( $date ) . '" required /></label>';
+		$output .= '<label class="cm-calendar__create-time">' . esc_html__( 'Sluttidspunkt', 'controller-calendar' ) . ' <input type="time" name="cm_end_time" value="10:00" /></label>';
+		$output .= '<label class="cm-calendar__create-wide">' . esc_html__( 'Sted (valgfrit)', 'controller-calendar' ) . ' <input type="text" name="cm_location" maxlength="128" /></label>';
+		$output .= '<label>' . esc_html__( 'Ejer', 'controller-calendar' ) . ' <select name="cm_event_owner"><option value="">' . esc_html__( 'Ingen ejer', 'controller-calendar' ) . '</option>';
 		foreach ( self::owners() as $key => $owner ) {
 			$output .= '<option value="' . esc_attr( $key ) . '">' . esc_html( $owner['name'] ) . '</option>';
 		}
-		$output .= '</select></label><p class="cm-calendar__create-time">' . esc_html__( 'Times use the WordPress site timezone.', 'controller-calendar' ) . '</p><p>' . esc_html__( 'Events must end in the future.', 'controller-calendar' ) . '</p><button type="submit">' . esc_html__( 'Create event', 'controller-calendar' ) . '</button></form></details>';
+		$output .= '</select></label><p class="cm-calendar__create-time">' . esc_html__( 'Tidspunkter følger WordPress-webstedets tidszone.', 'controller-calendar' ) . '</p><p>' . esc_html__( 'Begivenheder skal slutte i fremtiden.', 'controller-calendar' ) . '</p><button type="submit">' . esc_html__( 'Opret begivenhed', 'controller-calendar' ) . '</button></form></details>';
 		return $output;
 	}
 
@@ -974,23 +974,23 @@ class CM_Calendar {
 		$hidden = wp_nonce_field( 'cm_change_event_' . $user_id, '_wpnonce', false, false );
 		$hidden .= '<input type="hidden" name="action" value="cm_change_event" /><input type="hidden" name="cm_resource" value="' . esc_attr( $url ) . '" /><input type="hidden" name="cm_etag" value="' . esc_attr( $etag ) . '" /><input type="hidden" name="cm_uid" value="' . esc_attr( $uid ) . '" /><input type="hidden" name="cm_change_token" value="' . esc_attr( $token ) . '" /><input type="hidden" name="cm_return" value="' . esc_attr( $return ) . '" />';
 		$action = esc_url( admin_url( 'admin-post.php' ) );
-		$output = '<details class="cm-calendar__create cm-calendar__event-edit"><summary>' . esc_html__( 'Edit event', 'controller-calendar' ) . '</summary><form method="post" action="' . $action . '">' . $hidden . '<input type="hidden" name="cm_operation" value="save" />';
-		$output .= '<input class="cm-calendar__all-day" type="checkbox" id="' . esc_attr( $id ) . '" name="cm_all_day" value="1"' . ( $event['all_day'] ? ' checked' : '' ) . ' /><label class="cm-calendar__create-checkbox" for="' . esc_attr( $id ) . '">' . esc_html__( 'All day (end date included)', 'controller-calendar' ) . '</label>';
-		$output .= '<label class="cm-calendar__create-wide">' . esc_html__( 'Title', 'controller-calendar' ) . ' <input type="text" name="cm_title" maxlength="128" value="' . esc_attr( $event['title'] ) . '" required /></label>';
-		$output .= '<label>' . esc_html__( 'Start date', 'controller-calendar' ) . ' <input type="date" name="cm_start_date" min="0001-01-01" max="9998-12-31" value="' . esc_attr( $start->format( 'Y-m-d' ) ) . '" required /></label>';
-		$output .= '<label class="cm-calendar__create-time">' . esc_html__( 'Start time', 'controller-calendar' ) . ' <input type="time" name="cm_start_time" step="1" value="' . esc_attr( $start->format( 'H:i:s' ) ) . '" /></label>';
-		$output .= '<label>' . esc_html__( 'End date', 'controller-calendar' ) . ' <input type="date" name="cm_end_date" min="0001-01-01" max="9998-12-31" value="' . esc_attr( $inclusive_end->format( 'Y-m-d' ) ) . '" required /></label>';
-		$output .= '<label class="cm-calendar__create-time">' . esc_html__( 'End time', 'controller-calendar' ) . ' <input type="time" name="cm_end_time" step="1" value="' . esc_attr( $end->format( 'H:i:s' ) ) . '" /></label>';
-		$output .= '<label class="cm-calendar__create-wide">' . esc_html__( 'Location (optional)', 'controller-calendar' ) . ' <input type="text" name="cm_location" maxlength="128" value="' . esc_attr( $event['place'] ) . '" /></label>';
-		$output .= '<input type="hidden" name="cm_original_owner" value="' . esc_attr( $owner_key ) . '" /><label>' . esc_html__( 'Owner', 'controller-calendar' ) . ' <select name="cm_event_owner"><option value="">' . esc_html__( 'No owner', 'controller-calendar' ) . '</option>';
+		$output = '<details class="cm-calendar__create cm-calendar__event-edit"><summary>' . esc_html__( 'Rediger begivenhed', 'controller-calendar' ) . '</summary><form method="post" action="' . $action . '">' . $hidden . '<input type="hidden" name="cm_operation" value="save" />';
+		$output .= '<input class="cm-calendar__all-day" type="checkbox" id="' . esc_attr( $id ) . '" name="cm_all_day" value="1"' . ( $event['all_day'] ? ' checked' : '' ) . ' /><label class="cm-calendar__create-checkbox" for="' . esc_attr( $id ) . '">' . esc_html__( 'Hele dagen (slutdato medregnet)', 'controller-calendar' ) . '</label>';
+		$output .= '<label class="cm-calendar__create-wide">' . esc_html__( 'Titel', 'controller-calendar' ) . ' <input type="text" name="cm_title" maxlength="128" value="' . esc_attr( $event['title'] ) . '" required /></label>';
+		$output .= '<label>' . esc_html__( 'Startdato', 'controller-calendar' ) . ' <input type="date" name="cm_start_date" min="0001-01-01" max="9998-12-31" value="' . esc_attr( $start->format( 'Y-m-d' ) ) . '" required /></label>';
+		$output .= '<label class="cm-calendar__create-time">' . esc_html__( 'Starttidspunkt', 'controller-calendar' ) . ' <input type="time" name="cm_start_time" step="1" value="' . esc_attr( $start->format( 'H:i:s' ) ) . '" /></label>';
+		$output .= '<label>' . esc_html__( 'Slutdato', 'controller-calendar' ) . ' <input type="date" name="cm_end_date" min="0001-01-01" max="9998-12-31" value="' . esc_attr( $inclusive_end->format( 'Y-m-d' ) ) . '" required /></label>';
+		$output .= '<label class="cm-calendar__create-time">' . esc_html__( 'Sluttidspunkt', 'controller-calendar' ) . ' <input type="time" name="cm_end_time" step="1" value="' . esc_attr( $end->format( 'H:i:s' ) ) . '" /></label>';
+		$output .= '<label class="cm-calendar__create-wide">' . esc_html__( 'Sted (valgfrit)', 'controller-calendar' ) . ' <input type="text" name="cm_location" maxlength="128" value="' . esc_attr( $event['place'] ) . '" /></label>';
+		$output .= '<input type="hidden" name="cm_original_owner" value="' . esc_attr( $owner_key ) . '" /><label>' . esc_html__( 'Ejer', 'controller-calendar' ) . ' <select name="cm_event_owner"><option value="">' . esc_html__( 'Ingen ejer', 'controller-calendar' ) . '</option>';
 		if ( '' !== $owner_key && ! isset( $owners[ $owner_key ] ) ) {
-			$output .= '<option value="' . esc_attr( $owner_key ) . '" selected>' . esc_html__( 'Owner no longer available', 'controller-calendar' ) . '</option>';
+			$output .= '<option value="' . esc_attr( $owner_key ) . '" selected>' . esc_html__( 'Ejer ikke længere tilgængelig', 'controller-calendar' ) . '</option>';
 		}
 		foreach ( $owners as $choice_key => $choice ) {
 			$output .= '<option value="' . esc_attr( $choice_key ) . '"' . selected( $owner_key, $choice_key, false ) . '>' . esc_html( $choice['name'] ) . '</option>';
 		}
-		$output .= '</select></label><button type="submit">' . esc_html__( 'Save changes', 'controller-calendar' ) . '</button><button type="button" class="cm-calendar__event-edit-cancel" hidden>' . esc_html__( 'Cancel', 'controller-calendar' ) . '</button></form></details>';
-		$output .= '<details class="cm-calendar__create cm-calendar__event-delete"><summary>' . esc_html__( 'Delete event', 'controller-calendar' ) . '</summary><form method="post" action="' . $action . '">' . $hidden . '<input type="hidden" name="cm_operation" value="delete" /><label class="cm-calendar__delete-confirm"><input type="checkbox" name="cm_confirm_delete" value="1" required /> ' . esc_html__( 'I want to delete this event.', 'controller-calendar' ) . '</label><button type="submit">' . esc_html__( 'Delete event', 'controller-calendar' ) . '</button></form></details>';
+		$output .= '</select></label><button type="submit">' . esc_html__( 'Gem ændringer', 'controller-calendar' ) . '</button><button type="button" class="cm-calendar__event-edit-cancel" hidden>' . esc_html__( 'Annuller', 'controller-calendar' ) . '</button></form></details>';
+		$output .= '<details class="cm-calendar__create cm-calendar__event-delete"><summary>' . esc_html__( 'Slet begivenhed', 'controller-calendar' ) . '</summary><form method="post" action="' . $action . '">' . $hidden . '<input type="hidden" name="cm_operation" value="delete" /><label class="cm-calendar__delete-confirm"><input type="checkbox" name="cm_confirm_delete" value="1" required /> ' . esc_html__( 'Jeg vil slette denne begivenhed.', 'controller-calendar' ) . '</label><button type="submit">' . esc_html__( 'Slet begivenhed', 'controller-calendar' ) . '</button></form></details>';
 		return $output;
 	}
 
@@ -1021,11 +1021,11 @@ class CM_Calendar {
 			$date = $day->format( 'Y-m-d' );
 			$day_content = '<time class="cm-calendar__date" datetime="' . esc_attr( $date ) . '"' . ( $date === $today ? ' aria-current="date"' : '' ) . '>';
 			if ( $can_create ) {
-				$day_content .= '<a class="cm-calendar__date-link" href="' . esc_url( add_query_arg( 'cm_create_date', $date, $create_url ) . '#cm-calendar-create' ) . '" data-cm-create-date="' . esc_attr( $date ) . '" aria-label="' . esc_attr( sprintf( __( 'Add event on %s', 'controller-calendar' ), wp_date( 'l, F j, Y', $day->getTimestamp(), wp_timezone() ) ) ) . '">';
+				$day_content .= '<a class="cm-calendar__date-link" href="' . esc_url( add_query_arg( 'cm_create_date', $date, $create_url ) . '#cm-calendar-create' ) . '" data-cm-create-date="' . esc_attr( $date ) . '" aria-label="' . esc_attr( sprintf( __( 'Tilføj begivenhed den %s', 'controller-calendar' ), wp_date( 'l, j. F Y', $day->getTimestamp(), wp_timezone() ) ) ) . '">';
 			}
 			$day_content .= '<span class="cm-calendar__number">' . esc_html( wp_date( 'j', $day->getTimestamp(), wp_timezone() ) ) . '</span>' . ( $can_create ? '</a>' : '' ) . ' <span class="cm-calendar__weekday">' . esc_html( wp_date( 'l', $day->getTimestamp(), wp_timezone() ) ) . '</span>';
 			if ( $date === $today ) {
-				$day_content .= ' <span class="cm-calendar__today-label">' . esc_html__( 'Today', 'controller-calendar' ) . '</span>';
+				$day_content .= ' <span class="cm-calendar__today-label">' . esc_html__( 'I dag', 'controller-calendar' ) . '</span>';
 			}
 			$day_content .= '</time>';
 			$items = '';
@@ -1036,7 +1036,7 @@ class CM_Calendar {
 					continue;
 				}
 				++$day_event_count;
-				$when = $event['all_day'] ? __( 'All day', 'controller-calendar' ) : ( $event['start'] < $day ? __( 'Continues', 'controller-calendar' ) : wp_date( 'H:i', $event['start']->getTimestamp(), wp_timezone() ) );
+				$when = $event['all_day'] ? __( 'Hele dagen', 'controller-calendar' ) : ( $event['start'] < $day ? __( 'Fortsætter', 'controller-calendar' ) : wp_date( 'H:i', $event['start']->getTimestamp(), wp_timezone() ) );
 				$key = '' !== $account_id && isset( $event['uid'] ) && '' !== $event['uid'] ? hash( 'sha256', $account_id . "\0" . $event['uid'] ) : '';
 				if ( '' !== $key && ! array_key_exists( $key, $event_owners ) ) {
 					$event_owners[ $key ] = get_option( 'cm_calendar_owner_' . $key, '' );
@@ -1044,39 +1044,39 @@ class CM_Calendar {
 				$owner_key = '' !== $key && is_string( $event_owners[ $key ] ) ? $event_owners[ $key ] : '';
 				$owner = $owners[ $owner_key ] ?? null;
 				$color = $owner ? $owner['color'] : '#c6def9';
-				$owner_name = $owner ? $owner['name'] : ( '' !== $owner_key ? __( 'Owner no longer available', 'controller-calendar' ) : __( 'No owner', 'controller-calendar' ) );
+				$owner_name = $owner ? $owner['name'] : ( '' !== $owner_key ? __( 'Ejer ikke længere tilgængelig', 'controller-calendar' ) : __( 'Ingen ejer', 'controller-calendar' ) );
 				$instance = $event['start']->format( 'U' );
 				$event_id = '' !== $key ? 'cm-event-' . $key . '-' . $date . '-' . $instance : '';
 				$continuation = $event['start'] < $day || $event['end'] > $next_day;
 				$items .= '<li class="cm-calendar__event' . ( $owner ? ' cm-calendar__event--assigned' : '' ) . '" style="border-left-color:' . esc_attr( $color ) . '"' . ( $continuation ? ' data-cm-continuation="' . esc_attr( (string) $event_index ) . '"' : '' ) . '><details class="cm-calendar__event-details"' . ( '' !== $event_id ? ' id="' . esc_attr( $event_id ) . '"' : '' ) . '><summary class="cm-calendar__event-summary">';
 				$items .= '<span class="cm-calendar__event-time">' . esc_html( $when ) . '</span><strong class="cm-calendar__event-title">' . esc_html( $event['title'] ) . '</strong>';
-				$items .= '<span class="cm-calendar__owner-dot" style="background-color:' . esc_attr( $color ) . '" aria-hidden="true"></span><span class="cm-calendar__sr-only">' . esc_html( sprintf( __( 'Owner: %s', 'controller-calendar' ), $owner_name ) ) . '</span><span class="cm-calendar__event-toggle" aria-hidden="true"></span></summary>';
+				$items .= '<span class="cm-calendar__owner-dot" style="background-color:' . esc_attr( $color ) . '" aria-hidden="true"></span><span class="cm-calendar__sr-only">' . esc_html( sprintf( __( 'Ejer: %s', 'controller-calendar' ), $owner_name ) ) . '</span><span class="cm-calendar__event-toggle" aria-hidden="true"></span></summary>';
 				$local_start = $event['start']->setTimezone( wp_timezone() );
 				$local_end = $event['end']->setTimezone( wp_timezone() );
 				$end_date = $event['all_day'] && $local_end > $local_start ? $local_end->modify( '-1 day' ) : $local_end;
 				$date_format = get_option( 'date_format' );
-				$items .= '<div class="cm-calendar__event-content"><div class="cm-calendar__event-popup-header" hidden><strong>' . esc_html__( 'Event details', 'controller-calendar' ) . '</strong><button type="button" class="cm-calendar__event-popup-close">' . esc_html__( 'Close', 'controller-calendar' ) . '</button></div><p class="cm-calendar__event-kind">' . esc_html( $event['all_day'] ? __( 'All day (end date included)', 'controller-calendar' ) : __( 'Timed event', 'controller-calendar' ) ) . '</p><dl class="cm-calendar__event-fields">';
-				$items .= '<div class="cm-calendar__event-field--wide"><dt>' . esc_html__( 'Title', 'controller-calendar' ) . '</dt><dd>' . esc_html( $event['title'] ) . '</dd></div>';
-				$items .= '<div><dt>' . esc_html__( 'Start date', 'controller-calendar' ) . '</dt><dd>' . esc_html( wp_date( $date_format, $local_start->getTimestamp(), wp_timezone() ) ) . '</dd></div>';
+				$items .= '<div class="cm-calendar__event-content"><div class="cm-calendar__event-popup-header" hidden><strong>' . esc_html__( 'Begivenhedsdetaljer', 'controller-calendar' ) . '</strong><button type="button" class="cm-calendar__event-popup-close">' . esc_html__( 'Luk', 'controller-calendar' ) . '</button></div><p class="cm-calendar__event-kind">' . esc_html( $event['all_day'] ? __( 'Hele dagen (slutdato medregnet)', 'controller-calendar' ) : __( 'Begivenhed med klokkeslæt', 'controller-calendar' ) ) . '</p><dl class="cm-calendar__event-fields">';
+				$items .= '<div class="cm-calendar__event-field--wide"><dt>' . esc_html__( 'Titel', 'controller-calendar' ) . '</dt><dd>' . esc_html( $event['title'] ) . '</dd></div>';
+				$items .= '<div><dt>' . esc_html__( 'Startdato', 'controller-calendar' ) . '</dt><dd>' . esc_html( wp_date( $date_format, $local_start->getTimestamp(), wp_timezone() ) ) . '</dd></div>';
 				if ( ! $event['all_day'] ) {
-					$items .= '<div><dt>' . esc_html__( 'Start time', 'controller-calendar' ) . '</dt><dd>' . esc_html( wp_date( 'H:i', $local_start->getTimestamp(), wp_timezone() ) ) . '</dd></div>';
+					$items .= '<div><dt>' . esc_html__( 'Starttidspunkt', 'controller-calendar' ) . '</dt><dd>' . esc_html( wp_date( 'H:i', $local_start->getTimestamp(), wp_timezone() ) ) . '</dd></div>';
 				}
-				$items .= '<div><dt>' . esc_html__( 'End date', 'controller-calendar' ) . '</dt><dd>' . esc_html( wp_date( $date_format, $end_date->getTimestamp(), wp_timezone() ) ) . '</dd></div>';
+				$items .= '<div><dt>' . esc_html__( 'Slutdato', 'controller-calendar' ) . '</dt><dd>' . esc_html( wp_date( $date_format, $end_date->getTimestamp(), wp_timezone() ) ) . '</dd></div>';
 				if ( ! $event['all_day'] ) {
-					$items .= '<div><dt>' . esc_html__( 'End time', 'controller-calendar' ) . '</dt><dd>' . esc_html( wp_date( 'H:i', $local_end->getTimestamp(), wp_timezone() ) ) . '</dd></div>';
+					$items .= '<div><dt>' . esc_html__( 'Sluttidspunkt', 'controller-calendar' ) . '</dt><dd>' . esc_html( wp_date( 'H:i', $local_end->getTimestamp(), wp_timezone() ) ) . '</dd></div>';
 				}
-				$items .= '<div class="cm-calendar__event-field--wide"><dt>' . esc_html__( 'Location (optional)', 'controller-calendar' ) . '</dt><dd>' . esc_html( '' !== $event['place'] ? $event['place'] : __( 'Not set', 'controller-calendar' ) ) . '</dd></div>';
-				$items .= '<div class="cm-calendar__event-field--wide"><dt>' . esc_html__( 'Owner', 'controller-calendar' ) . '</dt><dd>' . esc_html( $owner_name ) . '</dd></div></dl>';
+				$items .= '<div class="cm-calendar__event-field--wide"><dt>' . esc_html__( 'Sted (valgfrit)', 'controller-calendar' ) . '</dt><dd>' . esc_html( '' !== $event['place'] ? $event['place'] : __( 'Ikke angivet', 'controller-calendar' ) ) . '</dd></div>';
+				$items .= '<div class="cm-calendar__event-field--wide"><dt>' . esc_html__( 'Ejer', 'controller-calendar' ) . '</dt><dd>' . esc_html( $owner_name ) . '</dd></div></dl>';
 				if ( '' === $key ) {
-					$items .= '<span class="cm-calendar__event-place">' . esc_html__( 'Owner cannot be assigned: event has no ID.', 'controller-calendar' ) . '</span>';
+					$items .= '<span class="cm-calendar__event-place">' . esc_html__( 'Begivenheden har intet ID, så der kan ikke tildeles en ejer.', 'controller-calendar' ) . '</span>';
 				}
 				if ( $can_create && $user_id > 0 && $event['end']->getTimestamp() > time() ) {
 					$forms = self::change_forms( $event, $account_id, $user_id, $date, $return, $owner_key, $owners );
-					$items .= '' !== $forms ? $forms : '<p>' . esc_html__( 'Editing and deletion are unavailable for this event.', 'controller-calendar' ) . '</p>';
+					$items .= '' !== $forms ? $forms : '<p>' . esc_html__( 'Denne begivenhed kan ikke redigeres eller slettes.', 'controller-calendar' ) . '</p>';
 				} elseif ( ! $can_create && $user_id > 0 ) {
-					$items .= '<button type="button" class="cm-calendar__unavailable-action" disabled>' . esc_html__( 'Edit event', 'controller-calendar' ) . '</button>';
-					$items .= '<button type="button" class="cm-calendar__unavailable-action" disabled>' . esc_html__( 'Delete event', 'controller-calendar' ) . '</button>';
-					$items .= '<p class="cm-calendar__permission-notice">' . esc_html__( 'You do not have permission to edit or delete events or change their owner.', 'controller-calendar' ) . '</p>';
+					$items .= '<button type="button" class="cm-calendar__unavailable-action" disabled>' . esc_html__( 'Rediger begivenhed', 'controller-calendar' ) . '</button>';
+					$items .= '<button type="button" class="cm-calendar__unavailable-action" disabled>' . esc_html__( 'Slet begivenhed', 'controller-calendar' ) . '</button>';
+					$items .= '<p class="cm-calendar__permission-notice">' . esc_html__( 'Du har ikke tilladelse til at redigere eller slette begivenheder eller ændre deres ejer.', 'controller-calendar' ) . '</p>';
 				}
 				$items .= '</div></details></li>';
 			}
@@ -1084,37 +1084,37 @@ class CM_Calendar {
 			$day_class .= (int) $day->format( 'N' ) >= 6 ? ' cm-calendar__day--weekend' : '';
 			$output .= '<li id="cm-date-' . esc_attr( $date ) . '" class="cm-calendar__day' . $day_class . ( $date === $today ? ' cm-calendar__day--today' : '' ) . '" data-date="' . esc_attr( $date ) . '">';
 			$output .= $day_content;
-			$empty_message = $truncated ? __( 'No events shown', 'controller-calendar' ) : __( 'No events', 'controller-calendar' );
+			$empty_message = $truncated ? __( 'Ingen viste begivenheder', 'controller-calendar' ) : __( 'Ingen begivenheder', 'controller-calendar' );
 			$output .= '' !== $items ? '<ul class="cm-calendar__events">' . $items . '</ul>' : '<span class="cm-calendar__no-events">' . esc_html( $empty_message ) . '</span>';
 			if ( $day_event_count >= 3 ) {
-				$output .= '<div class="cm-calendar__day-scroll" hidden><input type="range" min="0" max="0" value="0" aria-label="' . esc_attr( sprintf( __( 'Scroll events for %s horizontally', 'controller-calendar' ), wp_date( 'l, F j, Y', $day->getTimestamp(), wp_timezone() ) ) ) . '" /></div>';
+				$output .= '<div class="cm-calendar__day-scroll" hidden><input type="range" min="0" max="0" value="0" aria-label="' . esc_attr( sprintf( __( 'Rul begivenhederne for %s vandret', 'controller-calendar' ), wp_date( 'l, j. F Y', $day->getTimestamp(), wp_timezone() ) ) ) . '" /></div>';
 			}
 			if ( $date === $create_date ) {
 				$output .= $creation_form;
 			}
 			$output .= '</li>';
 		}
-		return '<p class="cm-calendar__scroll-hint" hidden>' . esc_html__( 'Swipe sideways or use a date\'s scroll bar to see overlapping events.', 'controller-calendar' ) . '</p><div class="cm-calendar__list">' . $output . '</ol></div>';
+		return '<p class="cm-calendar__scroll-hint" hidden>' . esc_html__( 'Stryg til siden, eller brug en dags rullebjælke for at se overlappende begivenheder.', 'controller-calendar' ) . '</p><div class="cm-calendar__list">' . $output . '</ol></div>';
 	}
 
 	public function render_calendar(): string {
 		if ( ! function_exists( 'pc_local_user_can_access' ) || ! function_exists( 'pc_get_local_access_user_id' ) || ! function_exists( 'pc_get_local_access_plugin_data' ) || ! pc_local_user_can_access( self::ACCESS_KEY ) || pc_get_local_access_user_id() <= 0 ) {
-			return '<p>' . esc_html__( 'You do not have access to Calendar.', 'controller-calendar' ) . '</p>';
+			return '<p>' . esc_html__( 'Du har ikke adgang til Kalender.', 'controller-calendar' ) . '</p>';
 		}
 		if ( ! is_ssl() ) {
-			return '<p role="alert">' . esc_html__( 'HTTPS is required to view the calendar.', 'controller-calendar' ) . '</p>';
+			return '<p role="alert">' . esc_html__( 'HTTPS er påkrævet for at se kalenderen.', 'controller-calendar' ) . '</p>';
 		}
 		$account = get_option( self::ACCOUNT_OPTION, false );
 		if ( ! is_array( $account ) ) {
-			return '<p>' . esc_html__( 'Ask an administrator to configure the one.com calendar.', 'controller-calendar' ) . '</p>';
+			return '<p>' . esc_html__( 'Bed en administrator om at konfigurere one.com-kalenderen.', 'controller-calendar' ) . '</p>';
 		}
 		$access_data = pc_get_local_access_plugin_data( self::ACCESS_KEY );
 		$account_id = self::account_id( $account );
 		if ( '' === $account_id || ! is_array( $access_data ) || ! isset( $access_data['account_id'] ) || ! is_string( $access_data['account_id'] ) || ! hash_equals( $account_id, $access_data['account_id'] ) ) {
-			return '<p>' . esc_html__( 'Ask an administrator to select your calendar account in Local Access.', 'controller-calendar' ) . '</p>';
+			return '<p>' . esc_html__( 'Bed en administrator om at vælge din kalenderkonto under Lokal adgang.', 'controller-calendar' ) . '</p>';
 		}
 		if ( ! is_readable( CM_PLUGIN_DIR . 'vendor/autoload.php' ) ) {
-			return '<p role="alert">' . esc_html__( 'Calendar dependencies are missing. Ask an administrator to install them.', 'controller-calendar' ) . '</p>';
+			return '<p role="alert">' . esc_html__( 'Kalenderens afhængigheder mangler. Bed en administrator om at installere dem.', 'controller-calendar' ) . '</p>';
 		}
 		wp_enqueue_style( 'controller-calendar', plugins_url( 'assets/css/calendar.css', CM_PLUGIN_FILE ), array(), CM_PLUGIN_VERSION );
 		require_once CM_PLUGIN_DIR . 'vendor/autoload.php';
@@ -1122,7 +1122,7 @@ class CM_Calendar {
 			$month = isset( $_GET['cm_month'] ) && is_string( $_GET['cm_month'] ) ? wp_unslash( $_GET['cm_month'] ) : ( isset( $_GET['cm_month'] ) ? '' : wp_date( 'Y-m', time(), wp_timezone() ) );
 			$start = preg_match( '/^(?!0000|9999)[0-9]{4}-(0[1-9]|1[0-2])$/D', $month ) ? DateTimeImmutable::createFromFormat( '!Y-m', $month, wp_timezone() ) : false;
 			if ( ! $start || $start->format( 'Y-m' ) !== $month ) {
-				return '<p role="alert">' . esc_html__( 'Choose a valid month between January 0001 and December 9998.', 'controller-calendar' ) . '</p>';
+				return '<p role="alert">' . esc_html__( 'Vælg en gyldig måned mellem januar 0001 og december 9998.', 'controller-calendar' ) . '</p>';
 			}
 			$navigation = isset( $_GET['cm_month_nav'] ) && is_string( $_GET['cm_month_nav'] ) ? wp_unslash( $_GET['cm_month_nav'] ) : ( isset( $_GET['cm_month_nav'] ) ? 'invalid' : '' );
 			if ( 'previous' === $navigation && '0001-01' !== $month ) {
@@ -1130,7 +1130,7 @@ class CM_Calendar {
 			} elseif ( 'next' === $navigation && '9998-12' !== $month ) {
 				$start = $start->modify( '+1 month' );
 			} elseif ( '' !== $navigation && ! in_array( $navigation, array( 'previous', 'next', 'show' ), true ) ) {
-				return '<p role="alert">' . esc_html__( 'Invalid calendar navigation.', 'controller-calendar' ) . '</p>';
+				return '<p role="alert">' . esc_html__( 'Ugyldig kalendernavigation.', 'controller-calendar' ) . '</p>';
 			}
 			$month = $start->format( 'Y-m' );
 			$end = $start->modify( '+1 month' );
@@ -1139,11 +1139,11 @@ class CM_Calendar {
 			$scroll_today = $month === wp_date( 'Y-m', time(), wp_timezone() );
 			wp_enqueue_script( 'controller-calendar-today', plugins_url( 'assets/js/calendar.js', CM_PLUGIN_FILE ), array(), CM_PLUGIN_VERSION, true );
 			$month_form_id = wp_unique_id( 'cm-calendar-month-' );
-			$output = '<section class="cm-mail"' . ( $scroll_today ? ' data-cm-scroll-today' : '' ) . '><header class="cm-mail__header"><div><p class="cm-mail__eyebrow">' . esc_html__( 'Your schedule', 'controller-calendar' ) . '</p><h2>' . esc_html__( 'Calendar', 'controller-calendar' ) . '</h2><p class="cm-mail__subtitle">' . esc_html( wp_date( 'F Y', $start->getTimestamp(), wp_timezone() ) ) . '</p></div><span class="cm-mail__header-icon" aria-hidden="true">&#128197;</span></header>';
-			$output .= '<form id="' . esc_attr( $month_form_id ) . '" class="cm-mail__month" data-cm-saving="' . esc_attr__( 'Loading...', 'controller-calendar' ) . '" method="get">' . self::month_query_fields( wp_unslash( $_GET ) );
-			$output .= '<label>' . esc_html__( 'Choose month', 'controller-calendar' ) . ' <input type="month" name="cm_month" min="0001-01" max="9998-12" value="' . esc_attr( $month ) . '" data-cm-auto-submit required /></label>';
-			$output .= '<noscript><button type="submit" name="cm_month_nav" value="show">' . esc_html__( 'Show month', 'controller-calendar' ) . '</button></noscript>';
-			$output .= '<button type="submit" name="cm_month_nav" value="previous"' . ( '0001-01' === $month ? ' disabled' : '' ) . '>' . esc_html__( 'Previous month', 'controller-calendar' ) . '</button>';
+			$output = '<section class="cm-mail"' . ( $scroll_today ? ' data-cm-scroll-today' : '' ) . '><header class="cm-mail__header"><div><p class="cm-mail__eyebrow">' . esc_html__( 'Din kalender', 'controller-calendar' ) . '</p><h2>' . esc_html__( 'Kalender', 'controller-calendar' ) . '</h2><p class="cm-mail__subtitle">' . esc_html( wp_date( 'F Y', $start->getTimestamp(), wp_timezone() ) ) . '</p></div><span class="cm-mail__header-icon" aria-hidden="true">&#128197;</span></header>';
+			$output .= '<form id="' . esc_attr( $month_form_id ) . '" class="cm-mail__month" data-cm-saving="' . esc_attr__( 'Indlæser...', 'controller-calendar' ) . '" method="get">' . self::month_query_fields( wp_unslash( $_GET ) );
+			$output .= '<label>' . esc_html__( 'Vælg måned', 'controller-calendar' ) . ' <input type="month" name="cm_month" min="0001-01" max="9998-12" value="' . esc_attr( $month ) . '" data-cm-auto-submit required /></label>';
+			$output .= '<noscript><button type="submit" name="cm_month_nav" value="show">' . esc_html__( 'Vis måned', 'controller-calendar' ) . '</button></noscript>';
+			$output .= '<button type="submit" name="cm_month_nav" value="previous"' . ( '0001-01' === $month ? ' disabled' : '' ) . '>' . esc_html__( 'Forrige måned', 'controller-calendar' ) . '</button>';
 			$output .= '<span class="cm-calendar__saving" role="status"></span></form>';
 			$can_create = true === ( $access_data['can_create'] ?? false );
 			$create_date = '';
@@ -1153,7 +1153,7 @@ class CM_Calendar {
 				$create_date = isset( $_GET['cm_create_date'] ) && is_string( $_GET['cm_create_date'] ) ? wp_unslash( $_GET['cm_create_date'] ) : '';
 				$create_day = preg_match( '/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/D', $create_date ) ? DateTimeImmutable::createFromFormat( '!Y-m-d', $create_date, wp_timezone() ) : false;
 				if ( isset( $_GET['cm_create_date'] ) && ( ! $create_day || $create_day->format( 'Y-m-d' ) !== $create_date || $create_day < $start || $create_day >= $end ) ) {
-					return '<p role="alert">' . esc_html__( 'Choose a valid date in the displayed month.', 'controller-calendar' ) . '</p>';
+					return '<p role="alert">' . esc_html__( 'Vælg en gyldig dato i den viste måned.', 'controller-calendar' ) . '</p>';
 				}
 				$creation_form = self::creation_form( $account_id, pc_get_local_access_user_id(), $create_day ? $create_date : ( substr( $today, 0, 7 ) === $month ? $today : $month . '-01' ), false !== $create_day );
 				if ( $create_day ) {
@@ -1164,16 +1164,16 @@ class CM_Calendar {
 			}
 			$output .= self::month_list( $start, array_slice( $events, 0, 50 ), count( $events ) > 50, $account_id, pc_get_local_access_user_id(), $can_create, $create_date, $inline_creation_form );
 			if ( empty( $events ) ) {
-				$output .= '<p class="cm-calendar__notice">' . esc_html__( 'No events in this month.', 'controller-calendar' ) . '</p>';
+				$output .= '<p class="cm-calendar__notice">' . esc_html__( 'Ingen begivenheder i denne måned.', 'controller-calendar' ) . '</p>';
 			}
 			if ( count( $events ) > 50 ) {
-				$output .= '<p>' . esc_html__( 'Only the first 50 events are shown.', 'controller-calendar' ) . '</p>';
+				$output .= '<p>' . esc_html__( 'Kun de første 50 begivenheder vises.', 'controller-calendar' ) . '</p>';
 			}
-			$output .= '<div class="cm-mail__month cm-mail__month--bottom"><button type="submit" form="' . esc_attr( $month_form_id ) . '" name="cm_month_nav" value="next"' . ( '9998-12' === $month ? ' disabled' : '' ) . '>' . esc_html__( 'Next month', 'controller-calendar' ) . '</button></div>';
+			$output .= '<div class="cm-mail__month cm-mail__month--bottom"><button type="submit" form="' . esc_attr( $month_form_id ) . '" name="cm_month_nav" value="next"' . ( '9998-12' === $month ? ' disabled' : '' ) . '>' . esc_html__( 'Næste måned', 'controller-calendar' ) . '</button></div>';
 			return $output . '</section>';
 		} catch ( Throwable $exception ) {
 			error_log( 'Controller Calendar: calendar access failed.' );
-			return '<p role="alert">' . esc_html__( 'Could not open your calendar. Ask an administrator to check the connection and server log.', 'controller-calendar' ) . '</p>';
+			return '<p role="alert">' . esc_html__( 'Kalenderen kunne ikke åbnes. Bed en administrator om at kontrollere forbindelsen og serverloggen.', 'controller-calendar' ) . '</p>';
 		}
 	}
 }

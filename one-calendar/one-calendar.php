@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name:       One Calendar
- * Description:       Shared one.com calendar for Plugin Controller local users.
- * Version:           0.9.12
+ * Description:       Delt one.com-kalender til lokale brugere i Plugin Controller.
+ * Version:           0.9.13
  * Requires at least: 6.0
  * Requires PHP:      8.2
  * License:           GPL-2.0-or-later
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 define( 'CM_PLUGIN_FILE', __FILE__ );
 define( 'CM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
-define( 'CM_PLUGIN_VERSION', '0.9.12' );
+define( 'CM_PLUGIN_VERSION', '0.9.13' );
 require_once CM_PLUGIN_DIR . 'includes/class-one-calendar.php';
 
 add_action(
@@ -27,7 +27,7 @@ add_action(
 			add_action(
 				'admin_notices',
 				static function (): void {
-					echo '<div class="notice notice-error"><p>' . esc_html__( 'One Calendar requires Plugin Controller 1.0.7 or later.', 'controller-calendar' ) . '</p></div>';
+					echo '<div class="notice notice-error"><p>' . esc_html__( 'One Calendar kræver Plugin Controller 1.0.7 eller nyere.', 'controller-calendar' ) . '</p></div>';
 				}
 			);
 			return;
