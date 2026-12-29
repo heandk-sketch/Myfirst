@@ -153,7 +153,7 @@ Ikonerne er valgfrie. Hvis de angives, bruger app-launcheren dem også som
 præsentationsbilleder på hjemmesiden. De samme filer kan derfor bruges til
 Android/PWA-installationen og web-launcheren.
 
-Frontend-plugins kan bruge `pc_get_local_access_user_id()` (returnerer `0`, hvis der ikke er et gyldigt lokalt login) og `pc_render_local_access_form()` til loginformularen. Formularen håndterer selv login og logout via nonce-beskyttede POST-forespørgsler. Shortcode-beskyttede data bør kun vises, når bruger-ID'et er større end nul.
+Frontend-plugins kan bruge `pc_get_local_access_user_id()` (returnerer `0`, hvis der ikke er et gyldigt lokalt login) og `pc_render_local_access_form()` til loginformularen. Formularen håndterer selv login via nonce-beskyttede POST-forespørgsler. Den fælles app-menu viser automatisk en nonce-beskyttet **Log ud**-knap for indloggede brugere. Shortcode-beskyttede data bør kun vises, når bruger-ID'et er større end nul.
 
 ## Installerbare apps (PWA)
 

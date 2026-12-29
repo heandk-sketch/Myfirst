@@ -74,9 +74,13 @@ function absint( $value ): int { return abs( (int) $value ); }
 function get_userdata( $user_id ) { return $user_id > 0 ? (object) array( 'ID' => $user_id, 'display_name' => 'User ' . $user_id ) : false; }
 function sanitize_key( $value ): string { return $value; }
 function sanitize_text_field( $value ): string { return $value; }
+function wp_nonce_field( $action, $name, $referer = true, $echo = true ): string { return '<input type="hidden" name="' . $name . '" value="nonce-' . $action . '" />'; }
 function wp_salt( $scheme ): string { return 'test-salt'; }
 function is_ssl(): bool { return true; }
 function esc_html__( $text, $domain ): string { return $text; }
+function esc_url( $url ): string { return htmlspecialchars( $url, ENT_QUOTES, 'UTF-8' ); }
+function home_url( $path = '/' ): string { return 'https://example.test' . $path; }
+function wp_validate_redirect( $url, $fallback ): string { return str_starts_with( $url, 'https://example.test/' ) ? $url : $fallback; }
 function wp_die( $message ): void { throw new RuntimeException( $message ); }
 function admin_url( $path ): string { return $path; }
 function add_query_arg( $args, $url ): string { return $url; }
@@ -157,6 +161,9 @@ $pc_test_set_cookie = new ReflectionMethod( PC_Plugin_Controller_Access::class, 
 $pc_test_set_cookie->invoke( null, 1, $pc_test_hash );
 $pc_test_cookie = $_COOKIE['pc_local_auth'];
 pc_test_assert( 1 === PC_Plugin_Controller_Access::get_authenticated_user_id(), 'A new signed session must authenticate.' );
+$_SERVER['REQUEST_URI'] = '/pc-app/7/controller-calendar/?cm_month=2026-12';
+$pc_test_logout_form = PC_Plugin_Controller_Access::render_logout_form();
+pc_test_assert( str_contains( $pc_test_logout_form, 'name="pc_local_action" value="logout"' ) && str_contains( $pc_test_logout_form, 'name="pc_local_nonce" value="nonce-pc_local_logout"' ) && str_contains( $pc_test_logout_form, 'https://example.test/pc-app/7/controller-calendar/?cm_month=2026-12' ) && str_contains( $pc_test_logout_form, '>Log ud</button>' ), 'Authenticated app menus must render a nonce-protected logout form returning to the current app URL.' );
 
 $_POST = array(
 	'pc_local_user'     => array( 1 => '1', 2 => '2' ),
@@ -187,5 +194,6 @@ pc_test_assert( 0 === PC_Plugin_Controller_Access::get_authenticated_user_id(), 
 unset( $pc_test_options['pc_local_access_entries'][0] );
 $pc_test_set_cookie->invoke( null, 1, $pc_test_new_hash );
 pc_test_assert( 0 === PC_Plugin_Controller_Access::get_authenticated_user_id(), 'Removing a local user must revoke the session.' );
+pc_test_assert( '' === PC_Plugin_Controller_Access::render_logout_form(), 'Logged-out users must not receive a logout form.' );
 
 echo "Local access tests passed.\n";

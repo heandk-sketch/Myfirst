@@ -147,6 +147,29 @@ class PC_Plugin_Controller_Access {
 	}
 
 	/**
+	 * Renders a nonce-protected logout form for the shared app menu.
+	 *
+	 * @return string
+	 */
+	public static function render_logout_form(): string {
+		if ( 0 === self::get_authenticated_user_id() ) {
+			return '';
+		}
+
+		$request_uri = isset( $_SERVER['REQUEST_URI'] ) && is_string( $_SERVER['REQUEST_URI'] )
+			? wp_unslash( $_SERVER['REQUEST_URI'] )
+			: '/';
+		$return_url = wp_validate_redirect( home_url( $request_uri ), home_url( '/' ) );
+
+		return '<form class="pc-app-menu__logout" method="post">'
+			. wp_nonce_field( 'pc_local_logout', 'pc_local_nonce', false, false )
+			. '<input type="hidden" name="pc_local_action" value="logout" />'
+			. '<input type="hidden" name="pc_return_url" value="' . esc_url( $return_url ) . '" />'
+			. '<button type="submit">' . esc_html__( 'Log ud', 'plugin-controller' ) . '</button>'
+			. '</form>';
+	}
+
+	/**
 	 * Registers access management and frontend authentication hooks.
 	 *
 	 * @return void
