@@ -293,9 +293,8 @@
 }
 
 .notater-dialog {
-	background: #fff1ae;
+	background: transparent;
 	border: 0;
-	box-shadow: 0 20px 60px rgb(19 36 31 / 35%);
 	box-sizing: border-box;
 	color: #303e39;
 	font-family: system-ui, sans-serif;
@@ -304,16 +303,15 @@
 	max-height: calc(100vh - 2rem);
 	max-width: 32rem;
 	min-height: min(60vh, 22rem);
-	overflow: auto;
-	overflow-wrap: anywhere;
-	padding: 3.5rem clamp(1.5rem, 5vw, 2.5rem) 2rem;
+	overflow: visible;
+	padding: 0;
+	perspective: 1000px;
 	position: fixed;
 	width: calc(100% - 2rem);
 }
 
 .notater-dialog[open] {
-	display: flex;
-	flex-direction: column;
+	display: block;
 }
 
 .notater-dialog:not([open]) {
@@ -322,6 +320,40 @@
 
 .notater-dialog::backdrop {
 	background: rgb(22 39 34 / 58%);
+}
+
+.notater-dialog__paper {
+	max-height: calc(100vh - 2rem);
+	min-height: min(60vh, 22rem);
+	position: relative;
+	transform: rotateY(180deg);
+	transform-style: preserve-3d;
+}
+
+.notater-dialog__face {
+	-webkit-backface-visibility: hidden;
+	backface-visibility: hidden;
+	background: #fff1ae;
+	box-shadow: 0 20px 60px rgb(19 36 31 / 35%);
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	min-height: inherit;
+	overflow-wrap: anywhere;
+	padding: 3.5rem clamp(1.5rem, 5vw, 2.5rem) 2rem;
+}
+
+.notater-dialog__front {
+	inset: 0;
+	position: absolute;
+}
+
+.notater-dialog__back {
+	background-image: repeating-linear-gradient(transparent 0, transparent 2.35rem, rgb(71 90 81 / 8%) 2.4rem);
+	max-height: inherit;
+	overflow-y: auto;
+	position: relative;
+	transform: rotateY(180deg);
 }
 
 .notater-dialog__content {

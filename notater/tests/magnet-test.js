@@ -74,6 +74,9 @@ function createBoard( reducedMotion ) {
 	const board = new TestElement();
 	const note = new TestElement();
 	const dialog = new TestElement();
+	const paper = new TestElement();
+	const front = new TestElement();
+	const back = new TestElement();
 	const magnet = new TestElement();
 	const button = new TestElement();
 	const closeButton = new TestElement();
@@ -93,9 +96,14 @@ function createBoard( reducedMotion ) {
 		'.notater-note__author': noteAuthor,
 	};
 	dialog.children = {
-		'.notater-dialog__title': new TestElement(),
+		'.notater-dialog__paper': paper,
+		'.notater-dialog__front': front,
+		'.notater-dialog__back': back,
+		'.notater-dialog__front-title': new TestElement(),
+		'.notater-dialog__front-author': new TestElement(),
+		'.notater-dialog__back-title': new TestElement(),
 		'.notater-dialog__content': new TestElement(),
-		'.notater-dialog__author': new TestElement(),
+		'.notater-dialog__back-author': new TestElement(),
 		'.notater-dialog__close': closeButton,
 	};
 	board.children[ '.notater-dialog' ] = dialog;
@@ -110,11 +118,11 @@ function createBoard( reducedMotion ) {
 	};
 	const script = fs.readFileSync( path.join( __dirname, '..', 'assets', 'js', 'notater.js' ), 'utf8' );
 	vm.runInNewContext( script, { document, window } );
-	return { button, closeButton, dialog, magnet };
+	return { button, closeButton, dialog, magnet, paper };
 }
 
-test( 'magnet is removed before opening and returns after closing', async () => {
-	const { button, closeButton, dialog, magnet } = createBoard( false );
+test( 'magnet is removed before the note turns and returns after it turns back', async () => {
+	const { button, closeButton, dialog, magnet, paper } = createBoard( false );
 	button.listeners.click();
 	button.listeners.click();
 	assert.equal( magnet.animations.length, 1 );
@@ -125,10 +133,19 @@ test( 'magnet is removed before opening and returns after closing', async () => 
 	assert.equal( magnet.style.visibility, 'hidden' );
 	assert.equal( dialog.open, true );
 	assert.equal( dialog.children[ '.notater-dialog__content' ].textContent, 'Mælk' );
+	assert.equal( dialog.children[ '.notater-dialog__front-title' ].textContent, 'Indkøb' );
+	assert.equal( paper.animations[ 0 ].frames[ 0 ].transform, 'rotateY(0deg)' );
+	assert.equal( paper.animations[ 0 ].frames[ 1 ].transform, 'rotateY(180deg)' );
+	dialog.animations[ 0 ].finish();
+	paper.animations[ 0 ].finish();
+	await new Promise( setImmediate );
 
 	closeButton.listeners.click();
+	assert.equal( paper.animations[ 1 ].frames[ 0 ].transform, 'rotateY(180deg)' );
+	assert.equal( paper.animations[ 1 ].frames[ 1 ].transform, 'rotateY(0deg)' );
 	dialog.animations[ 1 ].finish();
-	await Promise.resolve();
+	paper.animations[ 1 ].finish();
+	await new Promise( setImmediate );
 	assert.equal( dialog.open, false );
 	assert.equal( magnet.animations.length, 2 );
 	magnet.animations[ 1 ].finish();
@@ -139,7 +156,7 @@ test( 'magnet is removed before opening and returns after closing', async () => 
 } );
 
 test( 'reduced motion opens and closes without animation', () => {
-	const { button, closeButton, dialog, magnet } = createBoard( true );
+	const { button, closeButton, dialog, magnet, paper } = createBoard( true );
 	button.listeners.click();
 	assert.equal( dialog.open, true );
 	assert.equal( magnet.style.visibility, 'hidden' );
@@ -148,4 +165,20 @@ test( 'reduced motion opens and closes without animation', () => {
 	assert.equal( dialog.open, false );
 	assert.equal( magnet.style.visibility, '' );
 	assert.equal( dialog.animations.length, 0 );
+	assert.equal( paper.animations.length, 0 );
+} );
+
+test( 'closing during the opening turn still restores the magnet', async () => {
+	const { button, closeButton, dialog, magnet, paper } = createBoard( false );
+	button.listeners.click();
+	magnet.animations[ 0 ].finish();
+	await Promise.resolve();
+	closeButton.listeners.click();
+	dialog.animations[ 1 ].finish();
+	paper.animations[ 1 ].finish();
+	await new Promise( setImmediate );
+	assert.equal( dialog.open, false );
+	magnet.animations[ 1 ].finish();
+	await Promise.resolve();
+	assert.equal( magnet.style.visibility, '' );
 } );

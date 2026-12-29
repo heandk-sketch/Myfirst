@@ -253,10 +253,18 @@ class Notater_Board {
 				<h3><?php esc_html_e( 'Skriv et notat', 'notater' ); ?></h3>
 			</dialog>
 			<dialog class="notater-dialog" aria-label="<?php esc_attr_e( 'Notat', 'notater' ); ?>">
-				<button type="button" class="notater-dialog__close" aria-label="<?php esc_attr_e( 'Luk notat', 'notater' ); ?>">&times;</button>
-				<h3 class="notater-dialog__title"></h3>
-				<p class="notater-dialog__content"></p>
-				<p class="notater-dialog__author"></p>
+				<div class="notater-dialog__paper">
+					<div class="notater-dialog__face notater-dialog__front" aria-hidden="true">
+						<p class="notater-dialog__title notater-dialog__front-title"></p>
+						<p class="notater-dialog__author notater-dialog__front-author"></p>
+					</div>
+					<div class="notater-dialog__face notater-dialog__back">
+						<button type="button" class="notater-dialog__close" aria-label="<?php esc_attr_e( 'Luk notat', 'notater' ); ?>">&times;</button>
+						<h3 class="notater-dialog__title notater-dialog__back-title"></h3>
+						<p class="notater-dialog__content"></p>
+						<p class="notater-dialog__author notater-dialog__back-author"></p>
+					</div>
+				</div>
 			</dialog>
 		</section>
 		<?php

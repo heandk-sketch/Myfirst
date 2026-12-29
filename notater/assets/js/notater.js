@@ -7,9 +7,14 @@
 			return;
 		}
 
-		const title = dialog.querySelector( '.notater-dialog__title' );
+		const paper = dialog.querySelector( '.notater-dialog__paper' );
+		const front = dialog.querySelector( '.notater-dialog__front' );
+		const back = dialog.querySelector( '.notater-dialog__back' );
+		const frontTitle = dialog.querySelector( '.notater-dialog__front-title' );
+		const frontAuthor = dialog.querySelector( '.notater-dialog__front-author' );
+		const title = dialog.querySelector( '.notater-dialog__back-title' );
 		const content = dialog.querySelector( '.notater-dialog__content' );
-		const author = dialog.querySelector( '.notater-dialog__author' );
+		const author = dialog.querySelector( '.notater-dialog__back-author' );
 		const closeButton = dialog.querySelector( '.notater-dialog__close' );
 		const reducedMotion = window.matchMedia( '(prefers-reduced-motion: reduce)' );
 		let activeNote = null;
@@ -60,7 +65,7 @@
 		}
 
 		function animateNote( note, reverse, finished ) {
-			if ( reducedMotion.matches || typeof dialog.animate !== 'function' ) {
+			if ( reducedMotion.matches || typeof dialog.animate !== 'function' || typeof paper.animate !== 'function' ) {
 				finished();
 				return;
 			}
@@ -71,11 +76,16 @@
 			const y = from.top + from.height / 2 - ( to.top + to.height / 2 );
 			const start = { transform: `translate(${ x }px, ${ y }px) scale(${ Math.min( 1, from.width / to.width ) }, ${ Math.min( 1, from.height / to.height ) })` };
 			const end = { transform: 'translate(0, 0) scale(1, 1)' };
-			const animation = dialog.animate( reverse ? [ end, start ] : [ start, end ], {
+			const options = {
 				duration: reverse ? 260 : 450,
 				easing: reverse ? 'ease-in' : 'cubic-bezier(.18,.8,.25,1)',
-			} );
-			animation.finished.then( finished, finished );
+			};
+			const movement = dialog.animate( reverse ? [ end, start ] : [ start, end ], options );
+			const turn = paper.animate(
+				reverse ? [ { transform: 'rotateY(180deg)' }, { transform: 'rotateY(0deg)' } ] : [ { transform: 'rotateY(0deg)' }, { transform: 'rotateY(180deg)' } ],
+				options
+			);
+			Promise.allSettled( [ movement.finished, turn.finished ] ).then( finished );
 		}
 
 		function closeNote() {
@@ -85,6 +95,11 @@
 			closing = true;
 			if ( typeof dialog.getAnimations === 'function' ) {
 				dialog.getAnimations().forEach( function ( animation ) {
+					animation.cancel();
+				} );
+			}
+			if ( typeof paper.getAnimations === 'function' ) {
+				paper.getAnimations().forEach( function ( animation ) {
 					animation.cancel();
 				} );
 			}
@@ -116,7 +131,10 @@
 					title.textContent = note.querySelector( '.notater-note__title' ).textContent;
 					content.textContent = note.querySelector( '.notater-note__content' ).textContent;
 					author.textContent = noteAuthor ? noteAuthor.textContent : '';
-					dialog.style.backgroundColor = window.getComputedStyle( note ).backgroundColor;
+					frontTitle.textContent = title.textContent;
+					frontAuthor.textContent = author.textContent;
+					front.style.backgroundColor = window.getComputedStyle( note ).backgroundColor;
+					back.style.backgroundColor = front.style.backgroundColor;
 					dialog.showModal();
 					placeDialog( note );
 					opening = false;

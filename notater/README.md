@@ -16,8 +16,9 @@ Formularen åbnes i en popup, som bevæger sig ned på tavlen, når notatet er g
 Uden JavaScript vises formularen på siden, og sedlen vises efter genindlæsning.
 Kun overskriften vises på tavlen; sedlens størrelse tilpasser sig overskriften.
 Indholdet vises, når sedlen åbnes. En seddel uden indhold kan ikke åbnes.
-Magneten løftes først væk, og derefter vokser sedlen. Når notatet lukkes,
-sættes magneten tilbage. Hvis enheden er indstillet til reduceret
+Magneten løftes først væk, og derefter vokser og vender sedlen sig, så
+indholdet på bagsiden vises. Når notatet lukkes, vendes sedlen tilbage, og
+magneten sættes på igen. Hvis enheden er indstillet til reduceret
 bevægelse, åbnes og lukkes den uden animation. Uden JavaScript kan notaterne
 åbnes med **Vis indhold** direkte på tavlen.
 
