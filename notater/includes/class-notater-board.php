@@ -11,13 +11,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Notater_Board {
 	private const ACCESS_KEY = 'notater';
-	private const DB_VERSION = '2';
+	private const DB_VERSION = '6';
+	private const RETENTION_SECONDS = 14 * 24 * 60 * 60;
 	private const MAX_TITLE_LENGTH = 120;
 	private const MAX_LENGTH = 1000;
 
 	private string $error = '';
 	private string $draft_title = '';
 	private string $draft = '';
+	private bool $draft_locked = false;
 
 	private static function table(): string {
 		global $wpdb;
@@ -38,14 +40,21 @@ class Notater_Board {
 				user_id BIGINT UNSIGNED NOT NULL,
 				title VARCHAR(120) NOT NULL DEFAULT '',
 				content TEXT NOT NULL,
+				is_locked TINYINT UNSIGNED NOT NULL DEFAULT 0,
 				created_at DATETIME NOT NULL,
+				deleted_at DATETIME DEFAULT NULL,
+				position_x SMALLINT UNSIGNED DEFAULT NULL,
+				position_y INT UNSIGNED DEFAULT NULL,
+				layer_order INT UNSIGNED NOT NULL DEFAULT 0,
 				PRIMARY KEY  (id)
 			) $charset;"
 		);
 
-		$column = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM `$table` LIKE %s", 'title' ) );
-		if ( 'title' !== $column || '' !== $wpdb->last_error ) {
-			return false;
+		foreach ( array( 'title', 'is_locked', 'deleted_at', 'position_x', 'position_y', 'layer_order' ) as $name ) {
+			$column = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM `$table` LIKE %s", $name ) );
+			if ( $name !== $column || '' !== $wpdb->last_error ) {
+				return false;
+			}
 		}
 		update_option( 'notater_db_version', self::DB_VERSION );
 		return true;
@@ -59,7 +68,46 @@ class Notater_Board {
 		add_action( 'init', array( $this, 'handle_submission' ) );
 		add_action( 'wp_ajax_notater_create', array( $this, 'handle_ajax_submission' ) );
 		add_action( 'wp_ajax_nopriv_notater_create', array( $this, 'handle_ajax_submission' ) );
+		add_action( 'wp_ajax_notater_delete', array( $this, 'handle_ajax_delete' ) );
+		add_action( 'wp_ajax_nopriv_notater_delete', array( $this, 'handle_ajax_delete' ) );
+		add_action( 'wp_ajax_notater_trash', array( $this, 'handle_ajax_trash' ) );
+		add_action( 'wp_ajax_nopriv_notater_trash', array( $this, 'handle_ajax_trash' ) );
+		add_action( 'wp_ajax_notater_restore', array( $this, 'handle_ajax_restore' ) );
+		add_action( 'wp_ajax_nopriv_notater_restore', array( $this, 'handle_ajax_restore' ) );
+		add_action( 'wp_ajax_notater_move', array( $this, 'handle_ajax_move' ) );
+		add_action( 'wp_ajax_nopriv_notater_move', array( $this, 'handle_ajax_move' ) );
 		add_shortcode( 'notater_board', array( $this, 'render' ) );
+	}
+
+	private static function retention_cutoff(): string {
+		return gmdate( 'Y-m-d H:i:s', time() - self::RETENTION_SECONDS );
+	}
+
+	public static function schedule_cleanup(): void {
+		if ( self::DB_VERSION === get_option( 'notater_db_version' ) && ! wp_next_scheduled( 'notater_cleanup_expired' ) ) {
+			$scheduled = wp_schedule_event( time(), 'daily', 'notater_cleanup_expired', array(), true );
+			if ( is_wp_error( $scheduled ) ) {
+				error_log( 'Notater: Kunne ikke planlægge oprydning i skraldespanden.' );
+			}
+		}
+	}
+
+	public static function cleanup_expired(): bool {
+		global $wpdb;
+		$table = self::table();
+		$result = $wpdb->query( $wpdb->prepare( "DELETE FROM `$table` WHERE deleted_at IS NOT NULL AND deleted_at <= %s", self::retention_cutoff() ) );
+		if ( false === $result ) {
+			error_log( 'Notater: Kunne ikke rydde op i skraldespanden.' );
+			return false;
+		}
+		return true;
+	}
+
+	public static function unschedule_cleanup(): void {
+		$result = wp_clear_scheduled_hook( 'notater_cleanup_expired', array(), true );
+		if ( is_wp_error( $result ) ) {
+			error_log( 'Notater: Kunne ikke fjerne planlagt oprydning i skraldespanden.' );
+		}
 	}
 
 	public function database_notice(): void {
@@ -77,7 +125,7 @@ class Notater_Board {
 		if ( is_wp_error( $result ) ) {
 			$status = $result->get_error_data();
 			if ( 403 === $status ) {
-				wp_die( esc_html( $result->get_error_message() ), '', array( 'response' => 403 ) );
+				wp_die( esc_html( $result->get_error_message() ), '', array( 'response' => $status ) );
 			}
 			$this->error = $result->get_error_message();
 			return;
@@ -98,6 +146,191 @@ class Notater_Board {
 		wp_send_json_success( array( 'html' => $this->render_note( $result ) ) );
 	}
 
+	public function handle_ajax_delete(): void {
+		$result = $this->delete_note();
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message() ), $result->get_error_data() );
+		}
+		wp_send_json_success( array() );
+	}
+
+	public function handle_ajax_move(): void {
+		$result = $this->move_notes();
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message(), 'code' => $result->get_error_code() ), $result->get_error_data() );
+		}
+		wp_send_json_success( array() );
+	}
+
+	private function rollback_move( WP_Error $error ): WP_Error {
+		global $wpdb;
+		if ( false === $wpdb->query( 'ROLLBACK' ) ) {
+			return new WP_Error( 'notater_move_uncertain', __( 'Placeringen kunne ikke bekræftes. Genindlæs tavlen for at kontrollere den.', 'notater' ), 500 );
+		}
+		return $error;
+	}
+
+	private function move_notes(): bool|WP_Error {
+		$user_id = pc_get_local_access_user_id();
+		if ( ! $user_id || ! pc_local_user_can_access( self::ACCESS_KEY ) ) {
+			return new WP_Error( 'notater_access', __( 'Du har ikke adgang til Notater.', 'notater' ), 403 );
+		}
+		$nonce = isset( $_POST['notater_move_nonce'] ) && is_string( $_POST['notater_move_nonce'] ) ? sanitize_text_field( wp_unslash( $_POST['notater_move_nonce'] ) ) : '';
+		if ( ! wp_verify_nonce( $nonce, 'notater_move_' . $user_id ) ) {
+			return new WP_Error( 'notater_nonce', __( 'Sikkerhedstjekket fejlede. Genindlæs siden, og prøv igen.', 'notater' ), 403 );
+		}
+		$raw = isset( $_POST['notater_positions'] ) && is_string( $_POST['notater_positions'] ) ? wp_unslash( $_POST['notater_positions'] ) : '';
+		$items = json_decode( $raw, true );
+		if ( ! is_array( $items ) || empty( $items ) ) {
+			return new WP_Error( 'notater_invalid_position', __( 'Ugyldig placering.', 'notater' ), 400 );
+		}
+		$positions = array();
+		foreach ( $items as $item ) {
+			if ( ! is_array( $item ) || ! isset( $item['id'] ) || ! is_string( $item['id'] ) || ! ctype_digit( $item['id'] ) || (int) $item['id'] <= 0 || (string) (int) $item['id'] !== $item['id'] ) {
+				return new WP_Error( 'notater_invalid_position', __( 'Ugyldig placering.', 'notater' ), 400 );
+			}
+			foreach ( array( 'old_x', 'old_y', 'x', 'y' ) as $key ) {
+				if ( ! array_key_exists( $key, $item ) || ( null !== $item[ $key ] && ( ! is_int( $item[ $key ] ) || $item[ $key ] < 0 || $item[ $key ] > 10000 ) ) ) {
+					return new WP_Error( 'notater_invalid_position', __( 'Ugyldig placering.', 'notater' ), 400 );
+				}
+			}
+			foreach ( array( 'old_layer', 'layer' ) as $key ) {
+				if ( ! isset( $item[ $key ] ) || ! is_int( $item[ $key ] ) || $item[ $key ] < 0 || $item[ $key ] > 2147483646 ) {
+					return new WP_Error( 'notater_invalid_position', __( 'Ugyldig placering.', 'notater' ), 400 );
+				}
+			}
+			if ( ( null === $item['old_x'] ) !== ( null === $item['old_y'] ) || ( null === $item['x'] ) !== ( null === $item['y'] ) || ( null !== $item['old_x'] && null === $item['x'] ) || isset( $positions[ $item['id'] ] ) ) {
+				return new WP_Error( 'notater_invalid_position', __( 'Ugyldig placering.', 'notater' ), 400 );
+			}
+			$positions[ $item['id'] ] = $item;
+		}
+		global $wpdb;
+		$table = self::table();
+		$status = $wpdb->get_row( $wpdb->prepare( 'SHOW TABLE STATUS WHERE Name = %s', $table ), ARRAY_A );
+		if ( ! is_array( $status ) || ! isset( $status['Engine'] ) || ! in_array( strtoupper( $status['Engine'] ), array( 'INNODB', 'XTRADB' ), true ) ) {
+			return new WP_Error( 'notater_move_storage', __( 'Databasen understøtter ikke sikker flytning af flere notater.', 'notater' ), 500 );
+		}
+		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+			return new WP_Error( 'notater_move_failed', __( 'Placeringen kunne ikke gemmes. Prøv igen.', 'notater' ), 500 );
+		}
+		$notes = $wpdb->get_results( "SELECT id, position_x, position_y, layer_order FROM `$table` WHERE deleted_at IS NULL FOR UPDATE", ARRAY_A );
+		if ( '' !== $wpdb->last_error || ! is_array( $notes ) ) {
+			return $this->rollback_move( new WP_Error( 'notater_move_failed', __( 'Placeringen kunne ikke kontrolleres. Prøv igen.', 'notater' ), 500 ) );
+		}
+		$conflict = new WP_Error( 'notater_move_conflict', __( 'Tavlen er ændret af en anden bruger. Genindlæs siden, og prøv igen.', 'notater' ), 409 );
+		if ( count( $notes ) !== count( $positions ) ) {
+			return $this->rollback_move( $conflict );
+		}
+		foreach ( $notes as $note ) {
+			$id = (string) $note['id'];
+			$old_x = null === $note['position_x'] ? null : (int) $note['position_x'];
+			$old_y = null === $note['position_y'] ? null : (int) $note['position_y'];
+			if ( ! isset( $positions[ $id ] ) || $positions[ $id ]['old_x'] !== $old_x || $positions[ $id ]['old_y'] !== $old_y || $positions[ $id ]['old_layer'] !== (int) $note['layer_order'] ) {
+				return $this->rollback_move( $conflict );
+			}
+		}
+		foreach ( $positions as $id => $position ) {
+			if ( $position['x'] === $position['old_x'] && $position['y'] === $position['old_y'] && $position['layer'] === $position['old_layer'] ) {
+				continue;
+			}
+			if ( null === $position['x'] ) {
+				$updated = $wpdb->query( $wpdb->prepare( "UPDATE `$table` SET layer_order = %d WHERE id = %d AND deleted_at IS NULL", $position['layer'], (int) $id ) );
+			} else {
+				$updated = $wpdb->query( $wpdb->prepare( "UPDATE `$table` SET position_x = %d, position_y = %d, layer_order = %d WHERE id = %d AND deleted_at IS NULL", $position['x'], $position['y'], $position['layer'], (int) $id ) );
+			}
+			if ( false === $updated || 0 === $updated ) {
+				return $this->rollback_move( new WP_Error( 'notater_move_failed', __( 'Placeringen kunne ikke gemmes. Prøv igen.', 'notater' ), 500 ) );
+			}
+		}
+		if ( false === $wpdb->query( 'COMMIT' ) ) {
+			return new WP_Error( 'notater_move_uncertain', __( 'Placeringen kunne ikke bekræftes. Genindlæs tavlen for at kontrollere den.', 'notater' ), 500 );
+		}
+		return true;
+	}
+
+	private function delete_note(): bool|WP_Error {
+		$user_id = pc_get_local_access_user_id();
+		if ( ! $user_id || ! pc_local_user_can_access( self::ACCESS_KEY ) ) {
+			return new WP_Error( 'notater_access', __( 'Du har ikke adgang til Notater.', 'notater' ), 403 );
+		}
+		$nonce = isset( $_POST['notater_delete_nonce'] ) && is_string( $_POST['notater_delete_nonce'] ) ? sanitize_text_field( wp_unslash( $_POST['notater_delete_nonce'] ) ) : '';
+		if ( ! wp_verify_nonce( $nonce, 'notater_delete_' . $user_id ) ) {
+			return new WP_Error( 'notater_nonce', __( 'Sikkerhedstjekket fejlede. Genindlæs siden, og prøv igen.', 'notater' ), 403 );
+		}
+		$id = isset( $_POST['notater_id'] ) && is_string( $_POST['notater_id'] ) ? wp_unslash( $_POST['notater_id'] ) : '';
+		if ( ! ctype_digit( $id ) || (int) $id <= 0 ) {
+			return new WP_Error( 'notater_invalid_id', __( 'Ugyldigt notat.', 'notater' ), 400 );
+		}
+		global $wpdb;
+		$table = self::table();
+		$deleted = $wpdb->query( $wpdb->prepare( "UPDATE `$table` SET deleted_at = %s WHERE id = %d AND deleted_at IS NULL AND (is_locked = 0 OR user_id = %d)", gmdate( 'Y-m-d H:i:s' ), (int) $id, $user_id ) );
+		if ( false === $deleted ) {
+			return new WP_Error( 'notater_delete_failed', __( 'Notatet kunne ikke slettes. Prøv igen.', 'notater' ), 500 );
+		}
+		if ( 0 === $deleted ) {
+			return new WP_Error( 'notater_delete_denied', __( 'Notatet findes ikke længere, eller du har ikke lov til at slette det.', 'notater' ), 403 );
+		}
+		return true;
+	}
+
+	private function trash_user(): int|WP_Error {
+		$user_id = pc_get_local_access_user_id();
+		if ( ! $user_id || ! pc_local_user_can_access( self::ACCESS_KEY ) ) {
+			return new WP_Error( 'notater_access', __( 'Du har ikke adgang til Notater.', 'notater' ), 403 );
+		}
+		$nonce = isset( $_POST['notater_trash_nonce'] ) && is_string( $_POST['notater_trash_nonce'] ) ? sanitize_text_field( wp_unslash( $_POST['notater_trash_nonce'] ) ) : '';
+		if ( ! wp_verify_nonce( $nonce, 'notater_trash_' . $user_id ) ) {
+			return new WP_Error( 'notater_nonce', __( 'Sikkerhedstjekket fejlede. Genindlæs siden, og prøv igen.', 'notater' ), 403 );
+		}
+		return $user_id;
+	}
+
+	public function handle_ajax_trash(): void {
+		$user_id = $this->trash_user();
+		if ( is_wp_error( $user_id ) ) {
+			wp_send_json_error( array( 'message' => $user_id->get_error_message() ), $user_id->get_error_data() );
+		}
+		if ( ! self::cleanup_expired() ) {
+			wp_send_json_error( array( 'message' => __( 'Skraldespanden kunne ikke ryddes op. Prøv igen senere.', 'notater' ) ), 500 );
+		}
+		global $wpdb;
+		$table = self::table();
+		$notes = $wpdb->get_results( $wpdb->prepare( "SELECT id, user_id, title, is_locked, deleted_at FROM `$table` WHERE deleted_at > %s ORDER BY deleted_at DESC, id DESC", self::retention_cutoff() ), ARRAY_A );
+		if ( '' !== $wpdb->last_error || ! is_array( $notes ) ) {
+			wp_send_json_error( array( 'message' => __( 'Skraldespanden kunne ikke hentes. Prøv igen senere.', 'notater' ) ), 500 );
+		}
+		$items = array();
+		foreach ( $notes as $note ) {
+			$items[] = array(
+				'id'          => (int) $note['id'],
+				'title'       => '' !== $note['title'] ? $note['title'] : __( 'Ældre notat', 'notater' ),
+				'can_restore' => 0 === (int) $note['is_locked'] || (int) $note['user_id'] === $user_id,
+			);
+		}
+		wp_send_json_success( array( 'notes' => $items ) );
+	}
+
+	public function handle_ajax_restore(): void {
+		$user_id = $this->trash_user();
+		if ( is_wp_error( $user_id ) ) {
+			wp_send_json_error( array( 'message' => $user_id->get_error_message() ), $user_id->get_error_data() );
+		}
+		$id = isset( $_POST['notater_id'] ) && is_string( $_POST['notater_id'] ) ? wp_unslash( $_POST['notater_id'] ) : '';
+		if ( ! ctype_digit( $id ) || (int) $id <= 0 ) {
+			wp_send_json_error( array( 'message' => __( 'Ugyldigt notat.', 'notater' ) ), 400 );
+		}
+		global $wpdb;
+		$table = self::table();
+		$restored = $wpdb->query( $wpdb->prepare( "UPDATE `$table` SET deleted_at = NULL WHERE id = %d AND deleted_at > %s AND (is_locked = 0 OR user_id = %d)", (int) $id, self::retention_cutoff(), $user_id ) );
+		if ( false === $restored ) {
+			wp_send_json_error( array( 'message' => __( 'Notatet kunne ikke gendannes. Prøv igen.', 'notater' ) ), 500 );
+		}
+		if ( 0 === $restored ) {
+			wp_send_json_error( array( 'message' => __( 'Notatet er ikke længere i skraldespanden, eller du har ikke lov til at gendanne det.', 'notater' ) ), 403 );
+		}
+		wp_send_json_success( array() );
+	}
+
 	/**
 	 * Validates and stores a note for the current local user.
 	 *
@@ -116,6 +349,7 @@ class Notater_Board {
 
 		$this->draft_title = isset( $_POST['notater_title'] ) && is_string( $_POST['notater_title'] ) ? trim( sanitize_text_field( wp_unslash( $_POST['notater_title'] ) ) ) : '';
 		$this->draft       = isset( $_POST['notater_content'] ) && is_string( $_POST['notater_content'] ) ? trim( sanitize_textarea_field( wp_unslash( $_POST['notater_content'] ) ) ) : '';
+		$this->draft_locked = isset( $_POST['notater_locked'] ) && is_string( $_POST['notater_locked'] ) && '1' === wp_unslash( $_POST['notater_locked'] );
 		$title_length      = preg_match_all( '/./us', $this->draft_title );
 		$length            = preg_match_all( '/./us', $this->draft );
 		if ( '' === $this->draft_title || false === $title_length || $title_length > self::MAX_TITLE_LENGTH || false === $length || $length > self::MAX_LENGTH ) {
@@ -129,18 +363,21 @@ class Notater_Board {
 				'user_id'    => $user_id,
 				'title'      => $this->draft_title,
 				'content'    => $this->draft,
+				'is_locked'  => $this->draft_locked ? 1 : 0,
 				'created_at' => current_time( 'mysql' ),
 			),
-			array( '%d', '%s', '%s', '%s' )
+			array( '%d', '%s', '%s', '%d', '%s' )
 		);
 		if ( false === $inserted ) {
 			return new WP_Error( 'notater_save', __( 'Notatet kunne ikke gemmes. Prøv igen.', 'notater' ), 500 );
 		}
 
 		return array(
+			'id'      => (int) $wpdb->insert_id,
 			'user_id' => $user_id,
 			'title'   => $this->draft_title,
 			'content' => $this->draft,
+			'is_locked' => $this->draft_locked ? 1 : 0,
 		);
 	}
 
@@ -153,9 +390,11 @@ class Notater_Board {
 	private function render_note( array $note ): string {
 		$note_title = '' !== $note['title'] ? $note['title'] : __( 'Ældre notat', 'notater' );
 		$author     = get_userdata( (int) $note['user_id'] );
+		$locked     = 1 === (int) $note['is_locked'];
+		$can_delete = ! $locked || (int) $note['user_id'] === pc_get_local_access_user_id();
 		ob_start();
 		?>
-		<article class="notater-note">
+		<article class="notater-note" data-notater-id="<?php echo esc_attr( (string) $note['id'] ); ?>" data-layer="<?php echo esc_attr( (string) ( $note['layer_order'] ?? 0 ) ); ?>" style="--notater-note-layer: <?php echo esc_attr( (string) ( $note['layer_order'] ?? 0 ) ); ?>"<?php if ( isset( $note['position_x'], $note['position_y'] ) ) : ?> data-position-x="<?php echo esc_attr( (string) $note['position_x'] ); ?>" data-position-y="<?php echo esc_attr( (string) $note['position_y'] ); ?>"<?php endif; ?>>
 			<span class="notater-magnet" aria-hidden="true"></span>
 			<h3 class="notater-note__title"><?php echo esc_html( $note_title ); ?></h3>
 			<?php if ( '' !== trim( $note['content'] ) ) : ?>
@@ -169,6 +408,18 @@ class Notater_Board {
 			<?php endif; ?>
 			<?php if ( '' !== trim( $note['content'] ) ) : ?>
 				<button type="button" class="notater-note__open" aria-label="<?php echo esc_attr( sprintf( __( 'Åbn notat: %s', 'notater' ), $note_title ) ); ?>" hidden><span><?php esc_html_e( 'Åbn notat', 'notater' ); ?></span></button>
+			<?php endif; ?>
+			<?php if ( $locked ) : ?>
+				<span class="notater-note__lock" aria-label="<?php esc_attr_e( 'Kun opretteren kan slette notatet', 'notater' ); ?>">&#128274;</span>
+			<?php endif; ?>
+			<button type="button" class="notater-note__move" aria-label="<?php echo esc_attr( sprintf( __( 'Flyt notat på tavlen: %s', 'notater' ), $note_title ) ); ?>" aria-pressed="false" hidden><?php esc_html_e( 'Flyt på tavlen', 'notater' ); ?></button>
+			<?php if ( $can_delete ) : ?>
+				<button type="button" class="notater-note__drag" aria-label="<?php echo esc_attr( sprintf( __( 'Flyt notat til skraldespanden: %s', 'notater' ), $note_title ) ); ?>" hidden><?php esc_html_e( 'Flyt til skraldespanden', 'notater' ); ?></button>
+				<form class="notater-note__delete" hidden>
+					<input type="hidden" name="notater_action" value="delete_note" />
+					<input type="hidden" name="notater_id" value="<?php echo esc_attr( (string) $note['id'] ); ?>" />
+					<?php wp_nonce_field( 'notater_delete_' . pc_get_local_access_user_id(), 'notater_delete_nonce' ); ?>
+				</form>
 			<?php endif; ?>
 		</article>
 		<?php
@@ -189,7 +440,7 @@ class Notater_Board {
 
 		global $wpdb;
 		$table = self::table();
-		$notes = $wpdb->get_results( "SELECT id, user_id, title, content FROM $table ORDER BY id DESC", ARRAY_A );
+		$notes = $wpdb->get_results( "SELECT id, user_id, title, content, is_locked, position_x, position_y, layer_order FROM $table WHERE deleted_at IS NULL ORDER BY id DESC", ARRAY_A );
 		$read_error = '' !== $wpdb->last_error || ! is_array( $notes );
 		$request_uri = isset( $_SERVER['REQUEST_URI'] ) && is_string( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '/';
 		$return_url = remove_query_arg( 'notater_status', wp_validate_redirect( home_url( $request_uri ), home_url( '/' ) ) );
@@ -219,6 +470,7 @@ class Notater_Board {
 					<input type="text" id="notater-note-title" name="notater_title" maxlength="120" value="<?php echo esc_attr( $this->draft_title ); ?>" required />
 					<label for="notater-content"><?php esc_html_e( 'Indhold (valgfrit)', 'notater' ); ?></label>
 					<textarea id="notater-content" name="notater_content" rows="5" maxlength="1000"><?php echo esc_textarea( $this->draft ); ?></textarea>
+					<label class="notater-compose__lock"><input type="checkbox" name="notater_locked" value="1" <?php checked( $this->draft_locked ); ?> /> <?php esc_html_e( 'Lås: Kun jeg kan slette notatet', 'notater' ); ?></label>
 					<p><?php esc_html_e( 'Alle med adgang til Notater kan se sedlen. Overskriften må højst have 120 tegn, og indholdet 1000 tegn.', 'notater' ); ?></p>
 					<input type="hidden" name="notater_action" value="add_note" />
 					<input type="hidden" name="notater_return_url" value="<?php echo esc_url( $return_url ); ?>" />
@@ -241,8 +493,41 @@ class Notater_Board {
 							<?php echo $this->render_note( $note ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Note fields are escaped in render_note(). ?>
 						<?php endforeach; ?>
 					</div>
+					<button type="button" class="notater-trash" aria-label="<?php esc_attr_e( 'Åbn skraldespanden, eller slip det valgte notat her', 'notater' ); ?>" hidden>
+						<span aria-hidden="true">&#128465;</span>
+						<span><?php esc_html_e( 'Træk hertil for at slette · Tryk for at gendanne', 'notater' ); ?></span>
+					</button>
 				<?php endif; ?>
 			</div>
+			<div class="notater-delete-settings" hidden
+				data-ajax-url="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>"
+				data-move-nonce="<?php echo esc_attr( wp_create_nonce( 'notater_move_' . $user_id ) ); ?>"
+				data-move-ready="<?php esc_attr_e( 'Brug piletasterne til at flytte notatet. Tryk Enter for at gemme eller Escape for at annullere.', 'notater' ); ?>"
+				data-move-saved="<?php esc_attr_e( 'Notatets placering er gemt for alle.', 'notater' ); ?>"
+				data-move-uncertain="<?php esc_attr_e( 'Placeringen kunne ikke bekræftes. Genindlæs tavlen for at kontrollere den.', 'notater' ); ?>"
+				data-move-no-space="<?php esc_attr_e( 'Der er ikke plads til at flytte notaterne uden for meget overlap.', 'notater' ); ?>"
+				data-move-busy="<?php esc_attr_e( 'Vent, mens tavlen opdateres.', 'notater' ); ?>"
+				data-delete-locked="<?php esc_attr_e( 'Kun opretteren kan slette dette notat.', 'notater' ); ?>"
+				data-deleted="<?php esc_attr_e( 'Notatet er flyttet til skraldespanden og kan gendannes i 14 dage.', 'notater' ); ?>"
+				data-lifted="<?php esc_attr_e( 'Notatet er løftet. Vælg skraldespanden for at slippe det, eller tryk Escape for at annullere.', 'notater' ); ?>"
+				data-cancelled="<?php esc_attr_e( 'Flytning annulleret.', 'notater' ); ?>"
+				data-empty="<?php esc_attr_e( 'Her er plads til den første seddel.', 'notater' ); ?>"
+				data-uncertain="<?php esc_attr_e( 'Sletningen kunne ikke bekræftes. Genindlæs tavlen for at kontrollere notatet.', 'notater' ); ?>"></div>
+			<dialog class="notater-trash-dialog"
+				aria-label="<?php esc_attr_e( 'Skraldespand', 'notater' ); ?>"
+				data-nonce="<?php echo esc_attr( wp_create_nonce( 'notater_trash_' . $user_id ) ); ?>"
+				data-loading="<?php esc_attr_e( 'Henter skraldespanden…', 'notater' ); ?>"
+				data-empty="<?php esc_attr_e( 'Skraldespanden er tom.', 'notater' ); ?>"
+				data-restore="<?php esc_attr_e( 'Gendan', 'notater' ); ?>"
+				data-locked="<?php esc_attr_e( 'Kun opretteren kan gendanne', 'notater' ); ?>"
+				data-uncertain="<?php esc_attr_e( 'Gendannelsen kunne ikke bekræftes. Genindlæs tavlen for at kontrollere notatet.', 'notater' ); ?>"
+				data-read-error="<?php esc_attr_e( 'Skraldespanden kunne ikke hentes. Prøv igen.', 'notater' ); ?>">
+				<button type="button" class="notater-trash-dialog__close" aria-label="<?php esc_attr_e( 'Luk skraldespanden', 'notater' ); ?>">&times;</button>
+				<h3><?php esc_html_e( 'Skraldespand', 'notater' ); ?></h3>
+				<p><?php esc_html_e( 'Slettede notater kan gendannes i 14 dage.', 'notater' ); ?></p>
+				<p class="notater-trash-dialog__status" role="status" aria-live="polite"></p>
+				<ul class="notater-trash-dialog__list"></ul>
+			</dialog>
 			<dialog class="notater-compose-dialog"
 				aria-label="<?php esc_attr_e( 'Skriv et notat', 'notater' ); ?>"
 				data-ajax-url="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>"

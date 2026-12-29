@@ -11,6 +11,19 @@ Alle, der har adgang til Notater, kan se og oprette de samme tekstsedler.
    Tavlen kan også indsættes direkte på en side med `[notater_board]`.
 4. Vælg **Skriv et notat**, udfyld en overskrift og eventuelt indhold, og sæt det på tavlen.
 5. Tryk på en seddel med indhold for at åbne den. Den kan lukkes med luk-knappen eller Escape.
+6. Træk en seddel til en anden placering på tavlen. Placeringen gemmes fælles;
+   andre ser ændringen, når de genindlæser tavlen. Med tastatur vælges
+   **Flyt på tavlen**, og sedlen flyttes med piletasterne. Enter gemmer
+   placeringen, og Escape annullerer. Hvis sedlen dækker mere end 10 % af
+   den bagerste seddel, flyttes de sedler, der ligger i vejen, nedad.
+   Den flyttede seddel ligger øverst, også efter genindlæsning.
+   Placeringen tilpasses skærmens bredde, så overlap også begrænses på mobil.
+7. Træk hvor som helst på sedlen til skraldespanden for at slette den uden bekræftelse.
+   Sedlen krølles sammen og bevæger sig ind i skraldespanden, når sletningen
+   er gennemført. Med tastatur bruges Tab til at vælge **Flyt til skraldespanden**
+   på sedlen og derefter skraldespanden; Escape annullerer.
+8. Tryk på skraldespanden for at se og gendanne slettede notater. De kan
+   gendannes i 14 dage fra sletningen og fjernes derefter permanent.
 
 Formularen åbnes i en popup, som bevæger sig ned på tavlen, når notatet er gemt.
 Uden JavaScript vises formularen på siden, og sedlen vises efter genindlæsning.
@@ -22,9 +35,18 @@ magneten sættes på igen. Hvis enheden er indstillet til reduceret
 bevægelse, åbnes og lukkes den uden animation. Uden JavaScript kan notaterne
 åbnes med **Vis indhold** direkte på tavlen.
 
+Alle med adgang til tavlen kan som udgangspunkt slette notater, også tidligere
+oprettede notater. Ved oprettelse kan man vælge **Lås**, så kun opretteren kan
+slette eller gendanne notatet. Alle med adgang kan læse og flytte det.
+Flytning, sletning og gendannelse kræver JavaScript. Udløbne notater ryddes op
+automatisk via WordPress' planlagte opgaver og ved åbning af skraldespanden;
+planlagte opgaver kræver aktivitet på webstedet eller en ekstern cronopsætning.
+For at gemme flere flyttede sedler samlet kræver flytning en InnoDB- eller
+XtraDB-tabel. Hvis en anden bruger ændrer tavlen samtidig, skal siden genindlæses.
+
 Overskriften kan indeholde op til 120 tegn og indholdet op til 1000 tegn.
 Tidligere notater får overskriften **Ældre notat**; deres tekst er bevaret i
 indholdet. Sedlerne gemmes i WordPress-databasen
-og bevares, når pluginet deaktiveres. I denne første version kan notater ikke
-redigeres eller slettes fra tavlen. Der hentes ikke data fra andre plugins eller
+og bevares, når pluginet deaktiveres. Notater kan endnu ikke redigeres.
+Der hentes ikke data fra andre plugins eller
 eksterne tjenester.

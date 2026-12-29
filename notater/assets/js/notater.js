@@ -20,6 +20,721 @@
 		let activeNote = null;
 		let opening = false;
 		let closing = false;
+		const deleteSettings = board.querySelector( '.notater-delete-settings' );
+		const trash = board.querySelector( '.notater-trash' );
+		const trashDialog = board.querySelector( '.notater-trash-dialog' );
+		const liveStatus = board.querySelector( '.notater-live-status' );
+		const noteList = board.querySelector( '.notater-notes' );
+		const surface = board.querySelector( '.notater-surface' );
+		const positions = new Map();
+		const savedPositions = new Map();
+		const noteLayers = new Map();
+		const savedLayers = new Map();
+		const draggingNotes = new Set();
+		let lifted = null;
+		let keyboardMove = null;
+		let savingLayout = false;
+		let deletingFromBoard = false;
+		let layoutNeedsRefresh = false;
+		let blockedMessage = '';
+
+		function showBusy() {
+			liveStatus.textContent = blockedMessage || deleteSettings.dataset.moveBusy;
+		}
+
+		function translationFor( note ) {
+			const position = positions.get( note );
+			if ( ! position ) {
+				return { x: 0, y: 0 };
+			}
+			const width = Math.max( 0, noteList.clientWidth - note.offsetWidth );
+			return { x: width * position.x / 10000 - note.offsetLeft, y: position.y - note.offsetTop };
+		}
+
+		function applyPosition( note ) {
+			if ( ! positions.get( note ) ) {
+				note.style.translate = '';
+				return;
+			}
+			const offset = translationFor( note );
+			note.style.translate = `${ offset.x }px ${ offset.y }px`;
+		}
+
+		function refreshPositions() {
+			if ( ! noteList ) {
+				return;
+			}
+			let height = 0;
+			positions.forEach( function ( position, note ) {
+				if ( position ) {
+					height = Math.max( height, position.y + note.offsetHeight );
+				}
+			} );
+			noteList.style.minHeight = height ? `max(12rem, ${ height }px)` : '';
+			positions.forEach( function ( position, note ) {
+				if ( ! draggingNotes.has( note ) ) {
+					applyPosition( note );
+				}
+			} );
+		}
+
+		function positionFromPixels( note, x, y ) {
+			const width = Math.max( 0, noteList.clientWidth - note.offsetWidth );
+			const previous = positions.get( note );
+			return {
+				x: width ? Math.round( Math.max( 0, Math.min( width, x ) ) / width * 10000 ) : ( previous ? previous.x : 0 ),
+				y: Math.round( Math.max( 0, Math.min( 10000, y ) ) ),
+			};
+		}
+
+		function noteRectangle( note ) {
+			const position = positions.get( note );
+			const width = Math.max( 0, noteList.clientWidth - note.offsetWidth );
+			const rect = note.getBoundingClientRect();
+			return {
+				left: ( position ? width * position.x / 10000 : note.offsetLeft ) + ( note.offsetWidth - rect.width ) / 2,
+				top: ( position ? position.y : note.offsetTop ) + ( note.offsetHeight - rect.height ) / 2,
+				width: rect.width,
+				height: rect.height,
+				area: note.offsetWidth * note.offsetHeight,
+				note: note,
+			};
+		}
+
+		function applyLayers() {
+			noteLayers.forEach( function ( layer, note ) {
+				note.style.setProperty( '--notater-note-layer', String( layer ) );
+			} );
+		}
+
+		function promoteNote( note ) {
+			let highest = 0;
+			noteLayers.forEach( function ( layer ) {
+				highest = Math.max( highest, layer );
+			} );
+			if ( highest >= 2147483646 ) {
+				const order = new Map( Array.from( noteList.children, function ( item, index ) {
+					return [ item, index ];
+				} ) );
+				const sorted = Array.from( noteLayers.keys() ).sort( function ( a, b ) {
+					return noteLayers.get( a ) - noteLayers.get( b ) || order.get( a ) - order.get( b );
+				} );
+				sorted.forEach( function ( item, index ) {
+					noteLayers.set( item, index + 1 );
+				} );
+				highest = sorted.length;
+			}
+			noteLayers.set( note, highest + 1 );
+		}
+
+		function separateNotes( priority ) {
+			const order = new Map( Array.from( noteList.children, function ( note, index ) {
+				return [ note, index ];
+			} ) );
+			const ordered = Array.from( positions.keys() );
+			if ( priority ) {
+				ordered.splice( ordered.indexOf( priority ), 1 );
+				ordered.unshift( priority );
+			}
+			const placed = [];
+			for ( const note of ordered ) {
+				let rect = noteRectangle( note );
+				for ( let i = 0; i < placed.length; ) {
+					const other = placed[ i ];
+					const overlapWidth = Math.max( 0, Math.min( rect.left + rect.width, other.left + other.width ) - Math.max( rect.left, other.left ) );
+					const overlapHeight = Math.max( 0, Math.min( rect.top + rect.height, other.top + other.height ) - Math.max( rect.top, other.top ) );
+					const layer = noteLayers.get( note );
+					const otherLayer = noteLayers.get( other.note );
+					const behind = layer < otherLayer || ( layer === otherLayer && order.get( note ) < order.get( other.note ) );
+					const allowance = ( behind ? rect.area : other.area ) * 0.1;
+					if ( overlapWidth * overlapHeight <= allowance ) {
+						i++;
+						continue;
+					}
+					const nextTop = other.top + other.height - allowance / overlapWidth;
+					const nextY = Math.ceil( nextTop - ( note.offsetHeight - rect.height ) / 2 + 0.001 );
+					if ( nextY > 10000 ) {
+						return false;
+					}
+					const current = positions.get( note );
+					const width = Math.max( 0, noteList.clientWidth - note.offsetWidth );
+					const x = current ? width * current.x / 10000 : note.offsetLeft;
+					positions.set( note, positionFromPixels( note, x, nextY ) );
+					rect = noteRectangle( note );
+					i = 0;
+				}
+				placed.push( rect );
+			}
+			return true;
+		}
+
+		function reconcileLayout() {
+			if ( ! noteList ) {
+				return;
+			}
+			if ( savingLayout || deletingFromBoard || draggingNotes.size || keyboardMove ) {
+				layoutNeedsRefresh = true;
+				return;
+			}
+			positions.forEach( function ( position, note ) {
+				positions.set( note, savedPositions.get( note ) );
+			} );
+			refreshPositions();
+			if ( ! separateNotes( null ) ) {
+				liveStatus.textContent = deleteSettings.dataset.moveNoSpace;
+			}
+			refreshPositions();
+			layoutNeedsRefresh = false;
+		}
+
+		if ( trash && deleteSettings && typeof window.fetch === 'function' && typeof window.FormData === 'function' ) {
+			trash.hidden = false;
+			if ( trashDialog && typeof trashDialog.showModal === 'function' ) {
+				const trashStatus = trashDialog.querySelector( '.notater-trash-dialog__status' );
+				const trashList = trashDialog.querySelector( '.notater-trash-dialog__list' );
+				const trashClose = trashDialog.querySelector( '.notater-trash-dialog__close' );
+				let loadingId = 0;
+				let restoring = false;
+
+				trashClose.addEventListener( 'click', function () {
+					if ( ! restoring ) {
+						trashDialog.close();
+					}
+				} );
+				trashDialog.addEventListener( 'cancel', function ( event ) {
+					if ( restoring ) {
+						event.preventDefault();
+					}
+				} );
+				trashDialog.addEventListener( 'close', function () {
+					loadingId++;
+				} );
+
+				async function restoreNote( id, button ) {
+					if ( restoring ) {
+						return;
+					}
+					restoring = true;
+					button.disabled = true;
+					trashStatus.textContent = '';
+					const data = new FormData();
+					data.set( 'action', 'notater_restore' );
+					data.set( 'notater_trash_nonce', trashDialog.dataset.nonce );
+					data.set( 'notater_id', String( id ) );
+					let result;
+					try {
+						const response = await window.fetch( deleteSettings.dataset.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: data } );
+						result = await response.json();
+					} catch ( exception ) {
+						trashStatus.textContent = trashDialog.dataset.uncertain;
+						restoring = false;
+						return;
+					}
+					if ( result && result.success === true ) {
+						window.location.reload();
+						return;
+					}
+					if ( result && result.success === false && result.data && typeof result.data.message === 'string' ) {
+						trashStatus.textContent = result.data.message;
+						button.disabled = false;
+					} else {
+						trashStatus.textContent = trashDialog.dataset.uncertain;
+					}
+					restoring = false;
+				}
+
+				async function openTrash() {
+					const requestId = ++loadingId;
+					trashList.replaceChildren();
+					trashStatus.textContent = trashDialog.dataset.loading;
+					trashDialog.showModal();
+					const data = new FormData();
+					data.set( 'action', 'notater_trash' );
+					data.set( 'notater_trash_nonce', trashDialog.dataset.nonce );
+					let result;
+					try {
+						const response = await window.fetch( deleteSettings.dataset.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: data } );
+						result = await response.json();
+					} catch ( exception ) {
+						if ( requestId === loadingId ) {
+							trashStatus.textContent = trashDialog.dataset.readError;
+						}
+						return;
+					}
+					if ( requestId !== loadingId ) {
+						return;
+					}
+					if ( ! result || result.success !== true || ! result.data || ! Array.isArray( result.data.notes ) ) {
+						trashStatus.textContent = result && result.data && typeof result.data.message === 'string' ? result.data.message : trashDialog.dataset.readError;
+						return;
+					}
+					const notes = result.data.notes;
+					if ( ! notes.every( function ( note ) {
+						return note && Number.isSafeInteger( note.id ) && note.id > 0 && typeof note.title === 'string' && typeof note.can_restore === 'boolean';
+					} ) ) {
+						trashStatus.textContent = trashDialog.dataset.readError;
+						return;
+					}
+					trashStatus.textContent = notes.length ? '' : trashDialog.dataset.empty;
+					notes.forEach( function ( note ) {
+						const item = document.createElement( 'li' );
+						const title = document.createElement( 'span' );
+						title.textContent = note.title;
+						item.appendChild( title );
+						if ( note.can_restore ) {
+							const button = document.createElement( 'button' );
+							button.type = 'button';
+							button.textContent = trashDialog.dataset.restore;
+							button.setAttribute( 'aria-label', `${ trashDialog.dataset.restore }: ${ note.title }` );
+							button.addEventListener( 'click', function () {
+								restoreNote( note.id, button );
+							} );
+							item.appendChild( button );
+						} else {
+							const locked = document.createElement( 'small' );
+							locked.textContent = trashDialog.dataset.locked;
+							item.appendChild( locked );
+						}
+						trashList.appendChild( item );
+					} );
+				}
+
+				trash.addEventListener( 'click', function () {
+					if ( savingLayout || deletingFromBoard ) {
+						showBusy();
+						return;
+					}
+					if ( ! lifted ) {
+						openTrash();
+					}
+				} );
+			}
+			trash.addEventListener( 'click', function () {
+				if ( savingLayout || deletingFromBoard ) {
+					return;
+				}
+				if ( lifted ) {
+					const selected = lifted;
+					lifted = null;
+					selected.note.classList.remove( 'notater-note--lifted' );
+					selected.remove();
+				}
+			} );
+			board.addEventListener( 'keydown', function ( event ) {
+				if ( event.key === 'Escape' && lifted ) {
+					lifted.note.classList.remove( 'notater-note--lifted' );
+					lifted.handle.focus();
+					lifted = null;
+					liveStatus.textContent = deleteSettings.dataset.cancelled;
+					event.preventDefault();
+				}
+			} );
+		}
+
+		function setupMovement( note ) {
+			const form = note.querySelector( '.notater-note__delete' );
+			const handle = note.querySelector( '.notater-note__drag' );
+			const moveButton = note.querySelector( '.notater-note__move' );
+			if ( ! trash || trash.hidden || ! noteList || ! surface || ! moveButton ) {
+				return;
+			}
+			let deleting = false;
+			let savingPosition = false;
+			let pointer = null;
+			let moved = false;
+			let suppressClick = false;
+			let scrollFrame = 0;
+			if ( handle ) {
+				handle.hidden = false;
+			}
+			moveButton.hidden = false;
+			note.classList.add( 'notater-note--movable' );
+			const x = Number( note.dataset.positionX );
+			const y = Number( note.dataset.positionY );
+			const initial = note.dataset.positionX !== undefined && note.dataset.positionY !== undefined && Number.isInteger( x ) && x >= 0 && x <= 10000 && Number.isInteger( y ) && y >= 0 && y <= 10000 ? { x: x, y: y } : null;
+			const layer = Number( note.dataset.layer || 0 );
+			positions.set( note, initial );
+			savedPositions.set( note, initial );
+			noteLayers.set( note, layer );
+			savedLayers.set( note, layer );
+			applyLayers();
+
+			async function savePosition( position, previous, focusAfter = false ) {
+				if ( savingLayout || deletingFromBoard ) {
+					positions.set( note, previous );
+					refreshPositions();
+					showBusy();
+					return;
+				}
+				const before = new Map( positions );
+				const beforeLayers = new Map( noteLayers );
+				before.set( note, previous );
+				positions.set( note, position );
+				promoteNote( note );
+				if ( ! separateNotes( note ) ) {
+					before.forEach( function ( value, item ) {
+						positions.set( item, value );
+					} );
+					beforeLayers.forEach( function ( value, item ) {
+						noteLayers.set( item, value );
+					} );
+					if ( layoutNeedsRefresh ) {
+						reconcileLayout();
+					} else {
+						refreshPositions();
+					}
+					liveStatus.textContent = deleteSettings.dataset.moveNoSpace;
+					return;
+				}
+				savingPosition = true;
+				savingLayout = true;
+				moveButton.disabled = true;
+				if ( handle ) {
+					handle.disabled = true;
+				}
+				applyLayers();
+				refreshPositions();
+				liveStatus.textContent = '';
+				const data = new FormData();
+				data.set( 'action', 'notater_move' );
+				data.set( 'notater_move_nonce', deleteSettings.dataset.moveNonce );
+				data.set( 'notater_positions', JSON.stringify( Array.from( positions, function ( entry ) {
+					const item = entry[ 0 ];
+					const current = entry[ 1 ];
+					const saved = savedPositions.get( item );
+					return { id: item.dataset.notaterId, old_x: saved ? saved.x : null, old_y: saved ? saved.y : null, x: current ? current.x : null, y: current ? current.y : null, old_layer: savedLayers.get( item ), layer: noteLayers.get( item ) };
+				} ) ) );
+				function finishSaving() {
+					savingPosition = false;
+					savingLayout = false;
+					moveButton.disabled = false;
+					if ( handle ) {
+						handle.disabled = false;
+					}
+					if ( layoutNeedsRefresh ) {
+						reconcileLayout();
+					}
+					if ( focusAfter ) {
+						moveButton.focus();
+					}
+				}
+				let result;
+				try {
+					const response = await window.fetch( deleteSettings.dataset.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: data } );
+					result = await response.json();
+				} catch ( exception ) {
+					blockedMessage = deleteSettings.dataset.moveUncertain;
+					liveStatus.textContent = blockedMessage;
+					return;
+				}
+				if ( ! result || result.success !== true ) {
+					if ( result && result.success === false && result.data && typeof result.data.message === 'string' ) {
+						if ( result.data.code !== 'notater_move_uncertain' ) {
+							before.forEach( function ( value, item ) {
+								positions.set( item, value );
+							} );
+							beforeLayers.forEach( function ( value, item ) {
+								noteLayers.set( item, value );
+							} );
+							applyLayers();
+							refreshPositions();
+						}
+						liveStatus.textContent = result.data.message;
+						if ( result.data.code !== 'notater_move_uncertain' && result.data.code !== 'notater_move_conflict' ) {
+							finishSaving();
+						} else {
+							blockedMessage = result.data.message;
+						}
+					} else {
+						blockedMessage = deleteSettings.dataset.moveUncertain;
+						liveStatus.textContent = blockedMessage;
+					}
+					return;
+				}
+				positions.forEach( function ( value, item ) {
+					savedPositions.set( item, value );
+					savedLayers.set( item, noteLayers.get( item ) );
+				} );
+				liveStatus.textContent = deleteSettings.dataset.moveSaved;
+				finishSaving();
+			}
+
+			async function removeNote() {
+				if ( deleting || savingPosition || savingLayout || deletingFromBoard || ! form || ! handle ) {
+					return;
+				}
+				deleting = true;
+				deletingFromBoard = true;
+				handle.disabled = true;
+				note.classList.add( 'notater-note--deleting' );
+				liveStatus.textContent = '';
+				const data = new FormData( form );
+				data.set( 'action', 'notater_delete' );
+				let result;
+				try {
+					const response = await window.fetch( deleteSettings.dataset.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: data } );
+					result = await response.json();
+				} catch ( exception ) {
+					applyPosition( note );
+					note.classList.remove( 'notater-note--deleting' );
+					blockedMessage = deleteSettings.dataset.uncertain;
+					liveStatus.textContent = blockedMessage;
+					return;
+				}
+				if ( ! result || result.success !== true ) {
+					applyPosition( note );
+					note.classList.remove( 'notater-note--deleting' );
+					liveStatus.textContent = result && result.data && typeof result.data.message === 'string' ? result.data.message : deleteSettings.dataset.uncertain;
+					if ( result && result.success === false && result.data && typeof result.data.message === 'string' ) {
+						deleting = false;
+						deletingFromBoard = false;
+						handle.disabled = false;
+						if ( layoutNeedsRefresh ) {
+							reconcileLayout();
+						}
+					} else {
+						blockedMessage = deleteSettings.dataset.uncertain;
+					}
+					return;
+				}
+				const list = note.parentElement;
+				if ( ! reducedMotion.matches && typeof note.animate === 'function' ) {
+					const from = note.getBoundingClientRect();
+					const target = trash.querySelector( 'span' ).getBoundingClientRect();
+					const x = target.left + target.width / 2 - ( from.left + from.width / 2 );
+					const y = target.top + target.height / 2 - ( from.top + from.height / 2 );
+					const initialTransform = window.getComputedStyle( note ).transform;
+					const crumple = note.animate(
+						[
+							{ transform: `translate(0px, 0px) ${ initialTransform === 'none' ? 'rotate(0deg)' : initialTransform }`, clipPath: 'polygon(0 0, 100% 0, 100% 100%, 0 100%)', filter: 'brightness(1)', opacity: 1 },
+							{ transform: `translate(${ x * 0.55 }px, ${ y * 0.55 }px) rotate(-8deg) scale(0.7, 0.85)`, clipPath: 'polygon(10% 5%, 94% 12%, 89% 93%, 6% 87%)', filter: 'brightness(.85)', opacity: 1, offset: 0.45 },
+							{ transform: `translate(${ x }px, ${ y }px) rotate(12deg) scale(0.12)`, clipPath: 'polygon(20% 5%, 95% 22%, 78% 96%, 5% 75%)', filter: 'brightness(.7)', opacity: 0 },
+						],
+						{ duration: 500, easing: 'ease-in', fill: 'forwards' }
+					);
+					await crumple.finished.catch( function () {} );
+				}
+				note.remove();
+				positions.delete( note );
+				savedPositions.delete( note );
+				noteLayers.delete( note );
+				savedLayers.delete( note );
+				deletingFromBoard = false;
+				reconcileLayout();
+				if ( ! list.querySelector( '.notater-note' ) ) {
+					const empty = document.createElement( 'p' );
+					empty.className = 'notater-empty';
+					empty.textContent = deleteSettings.dataset.empty;
+					list.before( empty );
+				}
+				liveStatus.textContent = deleteSettings.dataset.deleted;
+				trash.focus();
+			}
+
+			function resetDrag( keepPosition = false ) {
+				window.cancelAnimationFrame( scrollFrame );
+				scrollFrame = 0;
+				draggingNotes.delete( note );
+				if ( ! keepPosition ) {
+					applyPosition( note );
+				}
+				note.classList.remove( 'notater-note--dragging' );
+				trash.classList.remove( 'notater-trash--target' );
+				pointer = null;
+				if ( ! keepPosition && layoutNeedsRefresh ) {
+					reconcileLayout();
+				}
+			}
+
+			function updateDrag() {
+				const x = pointer.lastX - pointer.x + window.scrollX - pointer.scrollX;
+				const y = pointer.lastY - pointer.y + window.scrollY - pointer.scrollY;
+				note.style.translate = `${ pointer.baseX + x }px ${ pointer.baseY + y }px`;
+				const rect = trash.getBoundingClientRect();
+				trash.classList.toggle( 'notater-trash--target', pointer.lastX >= rect.left && pointer.lastX <= rect.right && pointer.lastY >= rect.top && pointer.lastY <= rect.bottom );
+			}
+
+			function scrollWhileDragging() {
+				if ( ! pointer || ! moved ) {
+					scrollFrame = 0;
+					return;
+				}
+				const margin = 70;
+				const delta = pointer.lastY > window.innerHeight - margin ? 12 : pointer.lastY < margin ? -12 : 0;
+				if ( delta ) {
+					window.scrollBy( 0, delta );
+					updateDrag();
+				}
+				scrollFrame = window.requestAnimationFrame( scrollWhileDragging );
+			}
+
+			note.addEventListener( 'pointerdown', function ( event ) {
+				if ( deleting || savingPosition || savingLayout || deletingFromBoard || ! event.isPrimary || ( event.pointerType === 'mouse' && event.button !== 0 ) ) {
+					return;
+				}
+				if ( keyboardMove ) {
+					keyboardMove.cancel();
+				}
+				if ( lifted ) {
+					lifted.note.classList.remove( 'notater-note--lifted' );
+					lifted = null;
+				}
+				const base = translationFor( note );
+				pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY, scrollX: window.scrollX, scrollY: window.scrollY, baseX: base.x, baseY: base.y };
+				moved = false;
+				suppressClick = false;
+				event.target.setPointerCapture( event.pointerId );
+			} );
+			note.addEventListener( 'pointermove', function ( event ) {
+				if ( ! pointer || event.pointerId !== pointer.id ) {
+					return;
+				}
+				const x = event.clientX - pointer.x;
+				const y = event.clientY - pointer.y;
+				pointer.lastX = event.clientX;
+				pointer.lastY = event.clientY;
+				if ( ! moved && Math.hypot( x, y ) < 8 ) {
+					return;
+				}
+				moved = true;
+				draggingNotes.add( note );
+				note.classList.add( 'notater-note--dragging' );
+				updateDrag();
+				if ( ! scrollFrame ) {
+					scrollFrame = window.requestAnimationFrame( scrollWhileDragging );
+				}
+			} );
+			note.addEventListener( 'pointerup', function ( event ) {
+				if ( ! pointer || event.pointerId !== pointer.id ) {
+					return;
+				}
+				const dropped = moved && trash.classList.contains( 'notater-trash--target' );
+				const bounds = surface.getBoundingClientRect();
+				const onBoard = moved && pointer.lastX >= bounds.left && pointer.lastX <= bounds.right && pointer.lastY >= bounds.top && pointer.lastY <= bounds.bottom;
+				const previous = positions.get( note );
+				const position = positionFromPixels( note, note.offsetLeft + pointer.baseX + pointer.lastX - pointer.x + window.scrollX - pointer.scrollX, note.offsetTop + pointer.baseY + pointer.lastY - pointer.y + window.scrollY - pointer.scrollY );
+				suppressClick = moved;
+				resetDrag( dropped || onBoard );
+				if ( dropped ) {
+					if ( form && handle ) {
+						removeNote();
+					} else {
+						applyPosition( note );
+						liveStatus.textContent = deleteSettings.dataset.deleteLocked;
+						if ( layoutNeedsRefresh ) {
+							reconcileLayout();
+						}
+					}
+				} else if ( onBoard ) {
+					savePosition( position, previous );
+				}
+			} );
+			note.addEventListener( 'pointercancel', function () {
+				resetDrag();
+			} );
+			note.addEventListener( 'lostpointercapture', function () {
+				if ( pointer ) {
+					resetDrag();
+				}
+			} );
+			note.addEventListener( 'click', function ( event ) {
+				if ( suppressClick ) {
+					suppressClick = false;
+					event.preventDefault();
+					event.stopImmediatePropagation();
+				}
+			}, true );
+			if ( handle ) {
+				handle.addEventListener( 'click', function () {
+					if ( savingLayout || deletingFromBoard ) {
+						showBusy();
+						return;
+					}
+					if ( keyboardMove ) {
+						keyboardMove.cancel();
+					}
+					if ( lifted ) {
+						lifted.note.classList.remove( 'notater-note--lifted' );
+					}
+					lifted = { note: note, handle: handle, remove: removeNote };
+					note.classList.add( 'notater-note--lifted' );
+					liveStatus.textContent = deleteSettings.dataset.lifted;
+					trash.focus();
+				} );
+			}
+			moveButton.addEventListener( 'click', function () {
+				if ( deleting || savingPosition || savingLayout || deletingFromBoard ) {
+					return;
+				}
+				if ( keyboardMove && keyboardMove.note === note ) {
+					if ( ! keyboardMove.changed ) {
+						keyboardMove.cancel();
+						return;
+					}
+					const previous = keyboardMove.previous;
+					keyboardMove = null;
+					moveButton.setAttribute( 'aria-pressed', 'false' );
+					note.classList.remove( 'notater-note--lifted' );
+					savePosition( positions.get( note ), previous, true );
+					return;
+				}
+				if ( keyboardMove ) {
+					keyboardMove.cancel();
+				}
+				if ( lifted ) {
+					lifted.note.classList.remove( 'notater-note--lifted' );
+					lifted = null;
+				}
+				const previous = positions.get( note );
+				const offset = translationFor( note );
+				keyboardMove = {
+					note: note,
+					previous: previous,
+					x: note.offsetLeft + offset.x,
+					y: note.offsetTop + offset.y,
+					cancel: function () {
+						positions.set( note, previous );
+						moveButton.setAttribute( 'aria-pressed', 'false' );
+						note.classList.remove( 'notater-note--lifted' );
+						keyboardMove = null;
+						liveStatus.textContent = deleteSettings.dataset.cancelled;
+						if ( layoutNeedsRefresh ) {
+							reconcileLayout();
+						} else {
+							refreshPositions();
+						}
+					},
+				};
+				moveButton.setAttribute( 'aria-pressed', 'true' );
+				note.classList.add( 'notater-note--lifted' );
+				liveStatus.textContent = deleteSettings.dataset.moveReady;
+			} );
+			moveButton.addEventListener( 'keydown', function ( event ) {
+				if ( ! keyboardMove || keyboardMove.note !== note ) {
+					return;
+				}
+				if ( event.key === 'Escape' ) {
+					keyboardMove.cancel();
+					event.preventDefault();
+					return;
+				}
+				const steps = { ArrowLeft: [ -16, 0 ], ArrowRight: [ 16, 0 ], ArrowUp: [ 0, -16 ], ArrowDown: [ 0, 16 ] };
+				if ( ! steps[ event.key ] ) {
+					return;
+				}
+				event.preventDefault();
+				keyboardMove.x = Math.max( 0, Math.min( Math.max( 0, noteList.clientWidth - note.offsetWidth ), keyboardMove.x + steps[ event.key ][ 0 ] ) );
+				keyboardMove.y = Math.max( 0, Math.min( 10000, keyboardMove.y + steps[ event.key ][ 1 ] ) );
+				keyboardMove.changed = true;
+				positions.set( note, positionFromPixels( note, keyboardMove.x, keyboardMove.y ) );
+				refreshPositions();
+			} );
+			moveButton.addEventListener( 'blur', function () {
+				if ( keyboardMove && keyboardMove.note === note ) {
+					keyboardMove.cancel();
+				}
+			} );
+		}
 
 		function animateMagnet( note, removing, finished ) {
 			const magnet = note.querySelector( '.notater-magnet' );
@@ -114,6 +829,7 @@
 		}
 
 		function setupNote( note ) {
+			setupMovement( note );
 			const button = note.querySelector( '.notater-note__open' );
 			if ( ! button ) {
 				return;
@@ -144,10 +860,10 @@
 		}
 
 		board.querySelectorAll( '.notater-note' ).forEach( setupNote );
+		reconcileLayout();
 
 		const composer = board.querySelector( '.notater-compose' );
 		const composeDialog = board.querySelector( '.notater-compose-dialog' );
-		const noteList = board.querySelector( '.notater-notes' );
 		if ( composer && composeDialog && typeof composeDialog.showModal === 'function' ) {
 			const summary = composer.querySelector( 'summary' );
 			const form = composer.querySelector( '.notater-compose__form' );
@@ -182,6 +898,11 @@
 			if ( noteList && typeof window.fetch === 'function' && typeof window.FormData === 'function' ) {
 				form.addEventListener( 'submit', async function ( event ) {
 					event.preventDefault();
+					if ( savingLayout || deletingFromBoard ) {
+						error.textContent = blockedMessage || deleteSettings.dataset.moveBusy;
+						error.hidden = false;
+						return;
+					}
 					if ( saving || uncertain ) {
 						return;
 					}
@@ -241,6 +962,7 @@
 					note.style.visibility = 'hidden';
 					noteList.prepend( note );
 					setupNote( note );
+					reconcileLayout();
 					const empty = board.querySelector( '.notater-empty' );
 					if ( empty ) {
 						empty.remove();
@@ -253,6 +975,7 @@
 						form.reset();
 						form.querySelector( '[name="notater_title"]' ).value = '';
 						form.querySelector( '[name="notater_content"]' ).value = '';
+						form.querySelector( '[name="notater_locked"]' ).checked = false;
 						const previousMessage = board.querySelector( '.notater-message' );
 						if ( previousMessage ) {
 							previousMessage.remove();
@@ -291,6 +1014,7 @@
 			closeNote();
 		} );
 		window.addEventListener( 'resize', function () {
+			reconcileLayout();
 			if ( activeNote && ! closing ) {
 				placeDialog( activeNote );
 			}

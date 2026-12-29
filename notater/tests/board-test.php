@@ -15,6 +15,7 @@ class Notater_Test_Json extends RuntimeException {
 }
 class WP_Error {
 	public function __construct( private string $code, private string $message, private int $status ) {}
+	public function get_error_code(): string { return $this->code; }
 	public function get_error_message(): string { return $this->message; }
 	public function get_error_data(): int { return $this->status; }
 }
@@ -26,24 +27,161 @@ class Notater_Test_DB {
 	public bool $fail_read = false;
 	public bool $fail_upgrade = false;
 	public bool $has_title = false;
+	public bool $has_lock = false;
+	public bool $has_deleted_at = false;
+	public bool $has_position = false;
+	public bool $has_layer = false;
+	public bool $fail_delete = false;
+	public ?int $fail_position_id = null;
+	public string $engine = 'InnoDB';
+	private ?array $transaction_notes = null;
+	public int $insert_id = 0;
 	public array $notes = array();
 
 	public function get_charset_collate(): string { return ''; }
-	public function prepare( string $sql, string $value ): string { return str_replace( '%s', "'$value'", $sql ); }
-	public function get_var( string $sql ): ?string { return $this->has_title ? 'title' : null; }
+	public function get_row( string $sql, string $format ): ?array {
+		if ( str_starts_with( $sql, 'SHOW TABLE STATUS WHERE Name =' ) ) {
+			return array( 'Engine' => $this->engine );
+		}
+		throw new RuntimeException( 'Unexpected row query: ' . $sql );
+	}
+	public function prepare( string $sql, mixed ...$values ): string {
+		foreach ( $values as $value ) {
+			$sql = preg_replace( '/%[sd]/', is_int( $value ) ? (string) $value : "'$value'", $sql, 1 );
+		}
+		return $sql;
+	}
+	public function get_var( string $sql ): ?string {
+		if ( preg_match( '/SELECT id FROM .* WHERE id = (\d+) AND deleted_at IS NULL AND position_x = (\d+) AND position_y = (\d+)/', $sql, $matches ) ) {
+			$this->last_error = $this->fail_read ? 'read failed' : '';
+			foreach ( $this->notes as $note ) {
+				if ( ! $this->fail_read && (int) $note['id'] === (int) $matches[1] && null === $note['deleted_at'] && $note['position_x'] === (int) $matches[2] && $note['position_y'] === (int) $matches[3] ) {
+					return (string) $note['id'];
+				}
+			}
+			return null;
+		}
+		if ( str_contains( $sql, "'title'" ) ) {
+			return $this->has_title ? 'title' : null;
+		}
+		if ( str_contains( $sql, "'deleted_at'" ) ) {
+			return $this->has_deleted_at ? 'deleted_at' : null;
+		}
+		if ( str_contains( $sql, "'position_x'" ) ) {
+			return $this->has_position ? 'position_x' : null;
+		}
+		if ( str_contains( $sql, "'position_y'" ) ) {
+			return $this->has_position ? 'position_y' : null;
+		}
+		if ( str_contains( $sql, "'layer_order'" ) ) {
+			return $this->has_layer ? 'layer_order' : null;
+		}
+		return $this->has_lock ? 'is_locked' : null;
+	}
 
 	public function insert( string $table, array $data, array $formats ): int|false {
 		if ( $this->fail_insert ) {
 			return false;
 		}
 		$data['id'] = count( $this->notes ) + 1;
+		$data['deleted_at'] = null;
+		$data['position_x'] = null;
+		$data['position_y'] = null;
+		$data['layer_order'] = 0;
+		$this->insert_id = $data['id'];
 		$this->notes[] = $data;
 		return 1;
 	}
 
+	public function query( string $sql ): int|false {
+		if ( 'ROLLBACK' === $sql ) {
+			if ( null !== $this->transaction_notes ) {
+				$this->notes = $this->transaction_notes;
+				$this->transaction_notes = null;
+			}
+			return 0;
+		}
+		if ( $this->fail_delete ) {
+			return false;
+		}
+		if ( 'START TRANSACTION' === $sql ) {
+			$this->transaction_notes = $this->notes;
+			return 0;
+		}
+		if ( 'COMMIT' === $sql ) {
+			$this->transaction_notes = null;
+			return 0;
+		}
+		if ( preg_match( "/DELETE FROM .* WHERE deleted_at IS NOT NULL AND deleted_at <= '([^']+)'/", $sql, $matches ) ) {
+			$before = count( $this->notes );
+			$this->notes = array_values( array_filter( $this->notes, static fn( $note ) => null === $note['deleted_at'] || $note['deleted_at'] > $matches[1] ) );
+			return $before - count( $this->notes );
+		}
+		if ( preg_match( "/SET deleted_at = '([^']+)' WHERE id = (\d+) AND deleted_at IS NULL AND \(is_locked = 0 OR user_id = (\d+)\)/", $sql, $matches ) ) {
+			foreach ( $this->notes as &$note ) {
+				if ( (int) $note['id'] === (int) $matches[2] && null === $note['deleted_at'] && ( 0 === (int) $note['is_locked'] || (int) $note['user_id'] === (int) $matches[3] ) ) {
+					$note['deleted_at'] = $matches[1];
+					return 1;
+				}
+			}
+			return 0;
+		}
+		if ( preg_match( "/SET deleted_at = NULL WHERE id = (\d+) AND deleted_at > '([^']+)' AND \(is_locked = 0 OR user_id = (\d+)\)/", $sql, $matches ) ) {
+			foreach ( $this->notes as &$note ) {
+				if ( (int) $note['id'] === (int) $matches[1] && null !== $note['deleted_at'] && $note['deleted_at'] > $matches[2] && ( 0 === (int) $note['is_locked'] || (int) $note['user_id'] === (int) $matches[3] ) ) {
+					$note['deleted_at'] = null;
+					return 1;
+				}
+			}
+			return 0;
+		}
+		if ( preg_match( '/SET position_x = (\d+), position_y = (\d+), layer_order = (\d+) WHERE id = (\d+) AND deleted_at IS NULL/', $sql, $matches ) ) {
+			if ( $this->fail_position_id === (int) $matches[4] ) {
+				return false;
+			}
+			foreach ( $this->notes as &$note ) {
+				if ( (int) $note['id'] === (int) $matches[4] && null === $note['deleted_at'] ) {
+					if ( $note['position_x'] === (int) $matches[1] && $note['position_y'] === (int) $matches[2] && $note['layer_order'] === (int) $matches[3] ) {
+						return 0;
+					}
+					$note['position_x'] = (int) $matches[1];
+					$note['position_y'] = (int) $matches[2];
+					$note['layer_order'] = (int) $matches[3];
+					return 1;
+				}
+			}
+			return 0;
+		}
+		if ( preg_match( '/SET layer_order = (\d+) WHERE id = (\d+) AND deleted_at IS NULL/', $sql, $matches ) ) {
+			if ( $this->fail_position_id === (int) $matches[2] ) {
+				return false;
+			}
+			foreach ( $this->notes as &$note ) {
+				if ( (int) $note['id'] === (int) $matches[2] && null === $note['deleted_at'] ) {
+					if ( $note['layer_order'] === (int) $matches[1] ) {
+						return 0;
+					}
+					$note['layer_order'] = (int) $matches[1];
+					return 1;
+				}
+			}
+			return 0;
+		}
+		throw new RuntimeException( 'Unexpected query: ' . $sql );
+	}
+
 	public function get_results( string $sql, string $format ): ?array {
 		$this->last_error = $this->fail_read ? 'read failed' : '';
-		return $this->fail_read ? null : array_reverse( $this->notes );
+		if ( $this->fail_read ) {
+			return null;
+		}
+		if ( preg_match( "/WHERE deleted_at > '([^']+)'/", $sql, $matches ) ) {
+			return array_values( array_filter( array_reverse( $this->notes ), static fn( $note ) => null !== $note['deleted_at'] && $note['deleted_at'] > $matches[1] ) );
+		}
+		if ( str_contains( $sql, 'WHERE deleted_at IS NULL' ) ) {
+			return array_values( array_filter( array_reverse( $this->notes ), static fn( $note ) => null === $note['deleted_at'] ) );
+		}
+		throw new RuntimeException( 'Unexpected select: ' . $sql );
 	}
 }
 
@@ -59,8 +197,17 @@ function dbDelta( string $sql ): void {
 		return;
 	}
 	$wpdb->has_title = true;
+	$wpdb->has_lock = true;
+	$wpdb->has_deleted_at = true;
+	$wpdb->has_position = true;
+	$wpdb->has_layer = true;
 	foreach ( $wpdb->notes as &$note ) {
 		$note['title'] = $note['title'] ?? '';
+		$note['is_locked'] = $note['is_locked'] ?? 0;
+		$note['deleted_at'] = $note['deleted_at'] ?? null;
+		$note['position_x'] = $note['position_x'] ?? null;
+		$note['position_y'] = $note['position_y'] ?? null;
+		$note['layer_order'] = $note['layer_order'] ?? 0;
 	}
 }
 function update_option( string $name, mixed $value ): void { $GLOBALS['notater_test_options'][ $name ] = $value; }
@@ -89,6 +236,7 @@ function sanitize_text_field( string $value ): string { return trim( strip_tags(
 function sanitize_textarea_field( string $value ): string { return strip_tags( $value ); }
 function sanitize_key( string $value ): string { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( $value ) ); }
 function wp_verify_nonce( string $nonce, string $action ): bool { return $nonce === 'nonce-' . $action; }
+function wp_create_nonce( string $action ): string { return 'nonce-' . $action; }
 function wp_nonce_field( string $action, string $name ): void { echo '<input name="' . esc_attr( $name ) . '" />'; }
 function wp_die( string $message, string $title, array $args ): void { throw new Notater_Test_Stop( $message, $args['response'] ); }
 function current_time( string $format ): string { return '2026-12-29 12:00:00'; }
@@ -100,6 +248,7 @@ function wp_safe_redirect( string $url ): void { throw new Notater_Test_Stop( $u
 function wp_enqueue_style( string $handle, string $url, array $deps, string $version ): void {}
 function wp_enqueue_script( string $handle, string $url, array $deps, string $version, bool $footer ): void {}
 function esc_attr_e( string $text, string $domain ): void { echo esc_attr( $text ); }
+function checked( bool $value ): void { if ( $value ) { echo 'checked="checked"'; } }
 function get_userdata( int $id ): object|false { return (object) array( 'display_name' => 1 === $id ? 'Anna' : 'Bo' ); }
 
 require dirname( __DIR__ ) . DIRECTORY_SEPARATOR . 'includes' . DIRECTORY_SEPARATOR . 'class-notater-board.php';
@@ -138,6 +287,61 @@ function notater_test_ajax_submit( array $data ): Notater_Test_Json {
 	throw new RuntimeException( 'AJAX submission did not return JSON.' );
 }
 
+function notater_test_ajax_delete( array $data ): Notater_Test_Json {
+	$_POST = $data;
+	try {
+		( new Notater_Board() )->handle_ajax_delete();
+	} catch ( Notater_Test_Json $result ) {
+		return $result;
+	}
+	throw new RuntimeException( 'AJAX delete did not return JSON.' );
+}
+
+function notater_test_ajax_move( array $data ): Notater_Test_Json {
+	$_POST = $data;
+	try {
+		( new Notater_Board() )->handle_ajax_move();
+	} catch ( Notater_Test_Json $result ) {
+		return $result;
+	}
+	throw new RuntimeException( 'AJAX move did not return JSON.' );
+}
+
+function notater_test_move_data( array $changes, int $user_id = 2, array $layers = array() ): array {
+	global $wpdb;
+	$positions = array();
+	foreach ( $wpdb->notes as $note ) {
+		if ( null !== $note['deleted_at'] ) {
+			continue;
+		}
+		$id = (string) $note['id'];
+		$positions[] = array(
+			'id'    => $id,
+			'old_x' => $note['position_x'],
+			'old_y' => $note['position_y'],
+			'x'     => $changes[ $id ][0] ?? $note['position_x'],
+			'y'     => $changes[ $id ][1] ?? $note['position_y'],
+			'old_layer' => $note['layer_order'],
+			'layer'     => $layers[ $id ] ?? $note['layer_order'],
+		);
+	}
+	return array( 'notater_move_nonce' => 'nonce-notater_move_' . $user_id, 'notater_positions' => json_encode( $positions ) );
+}
+
+function notater_test_trash_request( string $action, array $data ): Notater_Test_Json {
+	$_POST = $data;
+	try {
+		if ( 'list' === $action ) {
+			( new Notater_Board() )->handle_ajax_trash();
+		} else {
+			( new Notater_Board() )->handle_ajax_restore();
+		}
+	} catch ( Notater_Test_Json $result ) {
+		return $result;
+	}
+	throw new RuntimeException( 'Trash request did not return JSON.' );
+}
+
 $_SERVER['REQUEST_URI'] = '/apps/?pc_app=notater';
 $_GET = array();
 $wpdb->notes = array( array( 'id' => 1, 'user_id' => 1, 'content' => 'En gammel seddel' ) );
@@ -146,7 +350,7 @@ $wpdb->fail_upgrade = true;
 notater_test_assert( false === get_option( 'notater_db_version' ) && in_array( 'admin_notices', $notater_test_hooks, true ), 'A failed upgrade must be reported and remain retryable.' );
 $wpdb->fail_upgrade = false;
 ( new Notater_Board() )->init();
-notater_test_assert( '2' === get_option( 'notater_db_version' ) && 'En gammel seddel' === $wpdb->notes[0]['content'], 'The schema upgrade must preserve existing notes.' );
+notater_test_assert( '6' === get_option( 'notater_db_version' ) && 'En gammel seddel' === $wpdb->notes[0]['content'] && 0 === $wpdb->notes[0]['is_locked'] && null === $wpdb->notes[0]['deleted_at'] && null === $wpdb->notes[0]['position_x'] && null === $wpdb->notes[0]['position_y'] && 0 === $wpdb->notes[0]['layer_order'], 'The schema upgrade must preserve existing notes without changing their order.' );
 notater_test_assert( in_array( 'wp_ajax_notater_create', $notater_test_hooks, true ) && in_array( 'wp_ajax_nopriv_notater_create', $notater_test_hooks, true ), 'Local users must be able to submit whether or not they are logged in to WordPress.' );
 $legacy = ( new Notater_Board() )->render();
 notater_test_assert( str_contains( $legacy, '>Ældre notat</h3>' ) && str_contains( $legacy, '>En gammel seddel</p>' ), 'Legacy content must remain available under a generic title.' );
@@ -186,7 +390,7 @@ foreach ( array( ' ', str_repeat( 'ø', 121 ) ) as $invalid_title ) {
 $result = notater_test_submit( new Notater_Board(), ' ', 'nonce-notater_add_1', 'Kun overskrift' );
 notater_test_assert( $result && '' === $wpdb->notes[1]['content'], 'A note with a title and no content must be saved.' );
 $rendered = ( new Notater_Board() )->render();
-preg_match( '/<article class="notater-note">.*?Kun overskrift.*?<\/article>/s', $rendered, $title_only );
+preg_match( '/<article class="notater-note"[^>]*>.*?Kun overskrift.*?<\/article>/s', $rendered, $title_only );
 notater_test_assert( isset( $title_only[0] ) && ! str_contains( $title_only[0], 'notater-note__open' ) && ! str_contains( $title_only[0], 'notater-note__details' ), 'A note without content must not be openable.' );
 $result = notater_test_submit( new Notater_Board(), str_repeat( 'ø', 1000 ), 'nonce-notater_add_1', str_repeat( 'ø', 120 ) );
 notater_test_assert( $result && count( $wpdb->notes ) === 3, 'Titles of 120 characters and content of 1000 characters must be accepted.' );
@@ -233,5 +437,146 @@ $response = notater_test_ajax_submit( $ajax_data );
 notater_test_assert( $response->success && $count + 1 === count( $wpdb->notes ) && str_contains( $response->data['html'], '>Ny seddel</h3>' ) && ! str_contains( $response->data['html'], '<b>' ), 'AJAX must return one safely rendered saved note.' );
 $response = notater_test_ajax_submit( array_merge( $ajax_data, array( 'notater_content' => '' ) ) );
 notater_test_assert( $response->success && ! str_contains( $response->data['html'], 'notater-note__open' ), 'A note without content returned by AJAX must not be openable.' );
+
+$response = notater_test_ajax_submit( array_merge( $ajax_data, array( 'notater_locked' => '1' ) ) );
+$locked_id = $wpdb->insert_id;
+notater_test_assert( $response->success && 1 === end( $wpdb->notes )['is_locked'] && str_contains( $response->data['html'], 'notater-note__drag' ), 'The creator must be able to move a locked note.' );
+$notater_test_user = 2;
+$rendered = ( new Notater_Board() )->render();
+preg_match( '/<article class="notater-note"[^>]*>(?:(?!<\/article>).)*name="notater_id" value="' . $locked_id . '".*?<\/article>/s', $rendered, $locked_control );
+notater_test_assert( empty( $locked_control ), 'Other users must not receive a drag control for a locked note.' );
+$move = notater_test_move_data( array( (string) $locked_id => array( 7500, 250 ) ), 2, array( (string) $locked_id => 1 ) );
+$notater_test_access = false;
+$response = notater_test_ajax_move( $move );
+notater_test_assert( ! $response->success && 403 === $response->status, 'Users without access must not move notes.' );
+$notater_test_access = true;
+$response = notater_test_ajax_move( array_merge( $move, array( 'notater_move_nonce' => 'invalid' ) ) );
+notater_test_assert( ! $response->success && 403 === $response->status, 'Moving a note requires the current local user nonce.' );
+foreach ( array( array( 'x' => -1 ), array( 'x' => 10001 ), array( 'y' => 10001 ), array( 'id' => '0' ) ) as $invalid_move ) {
+	$invalid_items = json_decode( $move['notater_positions'], true );
+	$invalid_items[0] = array_merge( $invalid_items[0], $invalid_move );
+	$response = notater_test_ajax_move( array_merge( $move, array( 'notater_positions' => json_encode( $invalid_items ) ) ) );
+	notater_test_assert( ! $response->success && 400 === $response->status, 'Invalid note positions must be rejected.' );
+}
+$duplicate = json_decode( $move['notater_positions'], true );
+$duplicate[] = $duplicate[0];
+$response = notater_test_ajax_move( array_merge( $move, array( 'notater_positions' => json_encode( $duplicate ) ) ) );
+notater_test_assert( ! $response->success && 400 === $response->status, 'A batch must not contain duplicate note IDs.' );
+$wpdb->fail_delete = true;
+$response = notater_test_ajax_move( $move );
+notater_test_assert( ! $response->success && 500 === $response->status, 'Moving must report database failures.' );
+$wpdb->fail_delete = false;
+$response = notater_test_ajax_move( $move );
+notater_test_assert( $response->success && 7500 === end( $wpdb->notes )['position_x'] && 250 === end( $wpdb->notes )['position_y'] && 1 === end( $wpdb->notes )['layer_order'], 'Other authorized users can move locked notes to the top.' );
+$response = notater_test_ajax_move( $move );
+notater_test_assert( ! $response->success && 409 === $response->status, 'A stale board must not overwrite newer positions.' );
+$move = notater_test_move_data( array( (string) $locked_id => array( 7500, 250 ) ) );
+$response = notater_test_ajax_move( $move );
+notater_test_assert( $response->success, 'Saving an unchanged position is successful.' );
+$stale_layer = notater_test_move_data( array() );
+$wpdb->notes[ array_key_last( $wpdb->notes ) ]['layer_order'] = 2;
+$response = notater_test_ajax_move( $stale_layer );
+notater_test_assert( ! $response->success && 409 === $response->status, 'A stale layer must not overwrite another user’s stacking change.' );
+$wpdb->notes[ array_key_last( $wpdb->notes ) ]['layer_order'] = 1;
+$layer_only = notater_test_move_data( array(), 2, array( '1' => 2 ) );
+$response = notater_test_ajax_move( $layer_only );
+notater_test_assert( $response->success && null === $wpdb->notes[0]['position_x'] && 2 === $wpdb->notes[0]['layer_order'], 'A layer can be updated without giving an unpositioned note a position.' );
+$layer_only = notater_test_move_data( array(), 2, array( '1' => 0 ) );
+$response = notater_test_ajax_move( $layer_only );
+notater_test_assert( $response->success, 'An unpositioned note’s layer can be reset.' );
+$batch = notater_test_move_data( array( '1' => array( 2000, 100 ), (string) $locked_id => array( 5000, 500 ) ), 2, array( '1' => 2, (string) $locked_id => 3 ) );
+$wpdb->fail_position_id = $locked_id;
+$response = notater_test_ajax_move( $batch );
+notater_test_assert( ! $response->success && null === $wpdb->notes[0]['position_x'] && 0 === $wpdb->notes[0]['layer_order'] && 7500 === end( $wpdb->notes )['position_x'] && 1 === end( $wpdb->notes )['layer_order'], 'A failed multi-note save must roll back every position and layer.' );
+$wpdb->fail_position_id = null;
+$response = notater_test_ajax_move( $batch );
+notater_test_assert( $response->success && 2000 === $wpdb->notes[0]['position_x'] && 5000 === end( $wpdb->notes )['position_x'] && 3 === end( $wpdb->notes )['layer_order'], 'Displaced notes and their layers must be saved together.' );
+$move = notater_test_move_data( array( (string) $locked_id => array( 7500, 250 ) ), 2, array( (string) $locked_id => 4 ) );
+$response = notater_test_ajax_move( $move );
+notater_test_assert( $response->success, 'A subsequent move must use the current shared positions.' );
+$wpdb->engine = 'MyISAM';
+$response = notater_test_ajax_move( $move );
+notater_test_assert( ! $response->success && 500 === $response->status, 'Nontransactional tables must not accept multi-note moves.' );
+$wpdb->engine = 'InnoDB';
+$notater_test_user = 1;
+$rendered = ( new Notater_Board() )->render();
+notater_test_assert( str_contains( $rendered, 'data-position-x="7500" data-position-y="250"' ) && str_contains( $rendered, 'data-layer="4"' ), 'The saved position and layer must be available to another authorized user.' );
+$notater_test_user = 2;
+$delete = array( 'notater_id' => (string) $locked_id, 'notater_delete_nonce' => 'nonce-notater_delete_2' );
+$response = notater_test_ajax_delete( $delete );
+notater_test_assert( ! $response->success && 403 === $response->status, 'Other users must not delete locked notes, even by direct request.' );
+$notater_test_access = false;
+$response = notater_test_ajax_delete( $delete );
+notater_test_assert( ! $response->success && 403 === $response->status, 'A user without access must not delete notes.' );
+$notater_test_access = true;
+$response = notater_test_ajax_delete( array_merge( $delete, array( 'notater_delete_nonce' => 'invalid' ) ) );
+notater_test_assert( ! $response->success && 403 === $response->status, 'Deleting requires a valid nonce.' );
+$response = notater_test_ajax_delete( array_merge( $delete, array( 'notater_id' => 'nope' ) ) );
+notater_test_assert( ! $response->success && 400 === $response->status, 'Invalid note IDs must be rejected.' );
+$wpdb->fail_delete = true;
+$response = notater_test_ajax_delete( array_merge( $delete, array( 'notater_id' => '1' ) ) );
+notater_test_assert( ! $response->success && 500 === $response->status, 'Database deletion failures must be reported.' );
+$wpdb->fail_delete = false;
+$response = notater_test_ajax_delete( array_merge( $delete, array( 'notater_id' => '1' ) ) );
+notater_test_assert( $response->success, 'Any authorized user can delete an unlocked note.' );
+$deleted_at = $wpdb->notes[0]['deleted_at'];
+notater_test_assert( null !== $deleted_at && ! str_contains( ( new Notater_Board() )->render(), '&lt;img' ), 'A deleted note must be retained but not displayed on the board.' );
+$response = notater_test_ajax_delete( array_merge( $delete, array( 'notater_id' => '1' ) ) );
+notater_test_assert( ! $response->success && $deleted_at === $wpdb->notes[0]['deleted_at'], 'Repeated deletion must not extend the retention period.' );
+$notater_test_user = 1;
+$response = notater_test_ajax_delete( array( 'notater_id' => (string) $locked_id, 'notater_delete_nonce' => 'nonce-notater_delete_1' ) );
+notater_test_assert( $response->success, 'The creator can delete their locked note.' );
+$response = notater_test_ajax_move( array_merge( $move, array( 'notater_move_nonce' => 'nonce-notater_move_1' ) ) );
+notater_test_assert( ! $response->success && 409 === $response->status, 'Deleted notes must not be moved by a stale board.' );
+
+$notater_test_user = 2;
+$trash = array( 'notater_trash_nonce' => 'nonce-notater_trash_2' );
+$response = notater_test_trash_request( 'list', $trash );
+notater_test_assert( $response->success && 2 === count( $response->data['notes'] ), 'The trash must show recently deleted notes.' );
+$locked_item = array_values( array_filter( $response->data['notes'], static fn( $note ) => $note['id'] === $locked_id ) )[0];
+notater_test_assert( ! $locked_item['can_restore'], 'Other users must not be offered restoration of locked notes.' );
+$response = notater_test_trash_request( 'restore', array_merge( $trash, array( 'notater_id' => (string) $locked_id ) ) );
+notater_test_assert( ! $response->success && 403 === $response->status, 'Other users must not restore a locked note by direct request.' );
+$response = notater_test_trash_request( 'restore', array_merge( $trash, array( 'notater_id' => '1' ) ) );
+notater_test_assert( $response->success && null === $wpdb->notes[0]['deleted_at'] && '<script>alert("x")</script>' === $wpdb->notes[0]['content'], 'Any authorized user must be able to restore an unlocked note with its content intact.' );
+$response = notater_test_trash_request( 'restore', array_merge( $trash, array( 'notater_id' => '1' ) ) );
+notater_test_assert( ! $response->success, 'An already restored note must not be restored again.' );
+$response = notater_test_trash_request( 'list', array( 'notater_trash_nonce' => 'invalid' ) );
+notater_test_assert( ! $response->success && 403 === $response->status, 'The trash requires a valid nonce.' );
+$response = notater_test_trash_request( 'restore', array_merge( $trash, array( 'notater_id' => 'invalid' ) ) );
+notater_test_assert( ! $response->success && 400 === $response->status, 'Restoration must reject invalid note IDs.' );
+$notater_test_access = false;
+$response = notater_test_trash_request( 'list', $trash );
+notater_test_assert( ! $response->success && 403 === $response->status, 'Users without access cannot read the trash.' );
+$response = notater_test_trash_request( 'restore', array_merge( $trash, array( 'notater_id' => (string) $locked_id ) ) );
+notater_test_assert( ! $response->success && 403 === $response->status, 'Users without access cannot restore notes.' );
+$notater_test_access = true;
+$wpdb->fail_read = true;
+$response = notater_test_trash_request( 'list', $trash );
+notater_test_assert( ! $response->success && 500 === $response->status, 'Trash read failures must be reported.' );
+$wpdb->fail_read = false;
+$wpdb->fail_delete = true;
+$response = notater_test_trash_request( 'restore', array_merge( $trash, array( 'notater_id' => (string) $locked_id ) ) );
+notater_test_assert( ! $response->success && 500 === $response->status, 'Restoration database failures must be reported.' );
+$wpdb->fail_delete = false;
+$notater_test_user = 1;
+$owner_trash = array( 'notater_trash_nonce' => 'nonce-notater_trash_1', 'notater_id' => (string) $locked_id );
+$response = notater_test_trash_request( 'list', $owner_trash );
+$locked_item = array_values( array_filter( $response->data['notes'], static fn( $note ) => $note['id'] === $locked_id ) )[0];
+notater_test_assert( $locked_item['can_restore'], 'The creator must be offered restoration of their locked note.' );
+$locked_index = array_key_last( $wpdb->notes );
+$wpdb->notes[ $locked_index ]['deleted_at'] = gmdate( 'Y-m-d H:i:s', time() - 14 * 24 * 60 * 60 + 60 );
+$response = notater_test_trash_request( 'restore', $owner_trash );
+notater_test_assert( $response->success && null === end( $wpdb->notes )['deleted_at'] && 7500 === end( $wpdb->notes )['position_x'] && 4 === end( $wpdb->notes )['layer_order'], 'Restoring a locked note must preserve its position and layer.' );
+
+$response = notater_test_ajax_delete( array( 'notater_id' => (string) $locked_id, 'notater_delete_nonce' => 'nonce-notater_delete_1' ) );
+notater_test_assert( $response->success, 'A restored note must be deletable again.' );
+$wpdb->notes[ $locked_index ]['deleted_at'] = gmdate( 'Y-m-d H:i:s', time() - 14 * 24 * 60 * 60 );
+$response = notater_test_trash_request( 'restore', $owner_trash );
+notater_test_assert( ! $response->success, 'A note cannot be restored at or after the 14-day boundary, even before cleanup.' );
+$count_before_cleanup = count( $wpdb->notes );
+$response = notater_test_trash_request( 'list', array( 'notater_trash_nonce' => 'nonce-notater_trash_1' ) );
+notater_test_assert( $response->success && $count_before_cleanup - 1 === count( $wpdb->notes ), 'Opening the trash must permanently remove expired notes.' );
+notater_test_assert( null === $wpdb->notes[0]['deleted_at'], 'Cleanup must preserve active notes.' );
 
 echo "Notater board tests passed.\n";
