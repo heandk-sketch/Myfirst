@@ -48,6 +48,7 @@ function createBoard( response, reducedMotion = false, withTrash = false, option
 	const moveButton = new Element();
 	const form = new Element();
 	const status = new Element();
+	const moveAnnouncement = new Element();
 	const settings = new Element();
 	const list = new Element();
 	const surface = new Element( { left: 0, top: 0, width: 400, height: 400 } );
@@ -59,7 +60,7 @@ function createBoard( response, reducedMotion = false, withTrash = false, option
 	const requests = [];
 	const windowListeners = {};
 	let reloaded = false;
-	settings.dataset = { ajaxUrl: '/ajax', deleted: 'Slettet', empty: 'Tom', uncertain: 'Kontrollér', lifted: 'Løftet', cancelled: 'Annulleret', moveNonce: 'move-nonce', moveReady: 'Flyt', moveSaved: 'Gemt', moveUncertain: 'Usikker placering', moveNoSpace: 'Ingen plads', moveBusy: 'Vent', deleteLocked: 'Låst', deleteLive: 'Automatisk' };
+	settings.dataset = { ajaxUrl: '/ajax', deleted: 'Slettet', empty: 'Tom', uncertain: 'Kontrollér', lifted: 'Løftet', cancelled: 'Annulleret', moveNonce: 'move-nonce', moveReady: 'Flyt', moveAnnouncement: 'Placeringen er gemt.', moveUncertain: 'Usikker placering', moveNoSpace: 'Ingen plads', moveBusy: 'Vent', deleteLocked: 'Låst', deleteLive: 'Automatisk' };
 	trash.children.span = icon;
 	note.children = { '.notater-note__move': moveButton };
 	if ( ! options.locked ) {
@@ -93,7 +94,7 @@ function createBoard( response, reducedMotion = false, withTrash = false, option
 		return { finished: Promise.resolve() };
 	};
 	dialog.children[ '.notater-dialog__close' ] = new Element();
-	board.children = { '.notater-dialog': dialog, '.notater-delete-settings': settings, '.notater-trash': trash, '.notater-live-status': status, '.notater-notes': list, '.notater-surface': surface };
+	board.children = { '.notater-dialog': dialog, '.notater-delete-settings': settings, '.notater-trash': trash, '.notater-live-status': status, '.notater-move-announcement': moveAnnouncement, '.notater-notes': list, '.notater-surface': surface };
 	if ( withTrash ) {
 		trashDialog.dataset = { nonce: 'nonce', loading: 'Henter', empty: 'Tom', restore: 'Gendan', locked: 'Låst', uncertain: 'Kontrollér', readError: 'Fejl' };
 		trashDialog.children = { '.notater-trash-dialog__status': trashStatus, '.notater-trash-dialog__list': trashList, '.notater-trash-dialog__close': trashClose };
@@ -124,7 +125,7 @@ function createBoard( response, reducedMotion = false, withTrash = false, option
 	};
 	const script = fs.readFileSync( path.join( __dirname, '..', 'assets', 'js', 'notater.js' ), 'utf8' );
 	vm.runInNewContext( script, { document, window, FormData: FormDataStub } );
-	return { note, others, handle, moveButton, trash, status, list, windowListeners, animations, trashDialog, trashStatus, trashList, requests, wasReloaded: () => reloaded };
+	return { note, others, handle, moveButton, trash, status, moveAnnouncement, list, windowListeners, animations, trashDialog, trashStatus, trashList, requests, wasReloaded: () => reloaded };
 }
 
 test( 'the note travels to the bin without confirmation while crumpling', async () => {
@@ -249,7 +250,8 @@ test( 'dragging onto the board saves a shared position', async () => {
 	assert.equal( position.old_layer, 0 );
 	assert.equal( position.layer, 1 );
 	assert.equal( board.note.style.translate, '100px 100px' );
-	assert.equal( board.status.textContent, 'Gemt' );
+	assert.equal( board.status.textContent, '' );
+	assert.equal( board.moveAnnouncement.textContent, 'Placeringen er gemt.' );
 } );
 
 test( 'the existing back note moves only enough to respect ten percent of its own area', async () => {
@@ -455,7 +457,8 @@ test( 'keyboard movement can be saved or cancelled', async () => {
 	board.moveButton.listeners.click();
 	await new Promise( setImmediate );
 	assert.equal( JSON.parse( board.requests[ 0 ].notater_positions )[ 0 ].y, 56 );
-	assert.equal( board.status.textContent, 'Gemt' );
+	assert.equal( board.status.textContent, '' );
+	assert.equal( board.moveAnnouncement.textContent, 'Placeringen er gemt.' );
 	board.moveButton.listeners.click();
 	board.moveButton.listeners.keydown( { key: 'ArrowDown', preventDefault() {} } );
 	board.moveButton.listeners.keydown( { key: 'Escape', preventDefault() {} } );

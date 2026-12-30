@@ -229,6 +229,8 @@ $notater_test_options = array();
 $notater_test_hooks = array();
 $notater_test_ajax = false;
 $notater_test_live = array( 'notes' => array(), 'errors' => array() );
+$notater_test_launcher = true;
+$notater_test_menu = null;
 function dbDelta( string $sql ): void {
 	global $wpdb;
 	if ( $wpdb->fail_upgrade ) {
@@ -253,6 +255,14 @@ function get_option( string $name ): mixed { return $GLOBALS['notater_test_optio
 function add_action( string $name, mixed $callback ): void { $GLOBALS['notater_test_hooks'][] = $name; }
 function add_shortcode( string $name, mixed $callback ): void {}
 function pc_register_access_plugin( mixed ...$args ): bool { return true; }
+function pc_register_app_menu( string $slug, callable $callback, string $icon, string $label ): bool {
+	$GLOBALS['notater_test_menu'] = array( 'slug' => $slug, 'callback' => $callback );
+	return true;
+}
+function pc_is_rendering_app( string $slug ): bool { return $GLOBALS['notater_test_launcher']; }
+function pc_render_app_menu( array $links, string $icon, string $label ): string {
+	return '<nav><a href="' . esc_url( $links[0]['url'] ) . '">' . esc_html( $links[0]['label'] ) . '</a></nav>';
+}
 function pc_get_local_access_user_id(): int { return $GLOBALS['notater_test_user']; }
 function pc_local_user_can_access( string $slug ): bool { return 'notater' === $slug && $GLOBALS['notater_test_access']; }
 function pc_get_live_notes(): array { return $GLOBALS['notater_test_live']; }
@@ -281,8 +291,19 @@ function wp_die( string $message, string $title, array $args ): void { throw new
 function current_time( string $format ): string { return '2026-12-29 12:00:00'; }
 function home_url( string $path ): string { return 'https://example.test' . $path; }
 function wp_validate_redirect( string $url, string $fallback ): string { return str_starts_with( $url, 'https://example.test/' ) ? $url : $fallback; }
-function add_query_arg( string $key, string $value, string $url ): string { return $url . ( str_contains( $url, '?' ) ? '&' : '?' ) . $key . '=' . $value; }
-function remove_query_arg( string $key, string $url ): string { return $url; }
+function add_query_arg( string $key, string $value, string $url ): string {
+	$url = remove_query_arg( $key, $url );
+	return $url . ( str_contains( $url, '?' ) ? '&' : '?' ) . $key . '=' . $value;
+}
+function remove_query_arg( array|string $keys, string $url ): string {
+	$parts = parse_url( $url );
+	parse_str( $parts['query'] ?? '', $query );
+	foreach ( (array) $keys as $key ) {
+		unset( $query[ $key ] );
+	}
+	$base = ( $parts['scheme'] ?? 'https' ) . '://' . ( $parts['host'] ?? 'example.test' ) . ( $parts['path'] ?? '/' );
+	return $base . ( $query ? '?' . http_build_query( $query ) : '' );
+}
 function wp_safe_redirect( string $url ): void { throw new Notater_Test_Stop( $url ); }
 function wp_enqueue_style( string $handle, string $url, array $deps, string $version ): void {}
 function wp_enqueue_script( string $handle, string $url, array $deps, string $version, bool $footer ): void {}
@@ -390,6 +411,7 @@ notater_test_assert( false === get_option( 'notater_db_version' ) && in_array( '
 $wpdb->fail_upgrade = false;
 ( new Notater_Board() )->init();
 notater_test_assert( '7' === get_option( 'notater_db_version' ) && 'En gammel seddel' === $wpdb->notes[0]['content'] && 0 === $wpdb->notes[0]['is_locked'] && null === $wpdb->notes[0]['deleted_at'] && null === $wpdb->notes[0]['position_x'] && null === $wpdb->notes[0]['position_y'] && 0 === $wpdb->notes[0]['layer_order'], 'The schema upgrade must preserve existing notes without changing their order.' );
+notater_test_assert( 'notater' === $notater_test_menu['slug'] && is_callable( $notater_test_menu['callback'] ), 'Notater must register its shared app menu.' );
 notater_test_assert( in_array( 'wp_ajax_notater_create', $notater_test_hooks, true ) && in_array( 'wp_ajax_nopriv_notater_create', $notater_test_hooks, true ), 'Local users must be able to submit whether or not they are logged in to WordPress.' );
 $legacy = ( new Notater_Board() )->render();
 notater_test_assert( str_contains( $legacy, '>Ældre notat</h3>' ) && str_contains( $legacy, '>En gammel seddel</p>' ), 'Legacy content must remain available under a generic title.' );
@@ -657,5 +679,34 @@ $notater_test_live['errors'] = array( 'Kalenderen er utilgængelig.' );
 notater_test_assert( str_contains( ( new Notater_Board() )->render(), 'Kalenderen er utilgængelig.' ), 'Live source errors must be visible.' );
 $response = notater_test_ajax_move( notater_test_move_data( array(), 1 ) );
 notater_test_assert( ! $response->success && 503 === $response->status, 'Movement must not discard unavailable live notes.' );
+
+$notater_test_live['errors'] = array();
+$_GET = array();
+$_SERVER['REQUEST_URI'] = '/apps/?pc_app=notater';
+$board = new Notater_Board();
+$board->init();
+$links = $board->get_menu_links();
+notater_test_assert( 'Sådan bruger du tavlen' === $links[0]['label'] && 'https://example.test/apps/?pc_app=notater&notater_view=help' === $links[0]['url'], 'The app menu must link to the help page while keeping the app selected.' );
+$rendered = $board->render();
+notater_test_assert( ! str_contains( $rendered, 'Du kan sætte dine egne sedler på opslagstavlen.' ) && ! str_contains( $rendered, 'Notatets placering er gemt for alle.' ) && ! str_contains( $rendered, '<nav>' ), 'The board must omit explanatory texts and avoid a duplicate launcher menu.' );
+$_GET['notater_view'] = 'help';
+$_SERVER['REQUEST_URI'] = '/apps/?pc_app=notater&notater_view=help';
+$wpdb->fail_read = true;
+$help = $board->render();
+notater_test_assert( str_contains( $help, 'Du kan sætte dine egne sedler på opslagstavlen.' ) && str_contains( $help, 'Tavlen kan også vise kommende begivenheder fra kalenderen, hvis du har adgang til den.' ) && str_contains( $help, 'Når du flytter et notat, gemmes placeringen for alle.' ) && ! str_contains( $help, 'køleskab' ) && ! str_contains( $help, 'notater-surface' ), 'The help page must explain board and calendar notes without loading the board.' );
+$links = $board->get_menu_links();
+notater_test_assert( 'Tilbage til tavlen' === $links[0]['label'] && 'https://example.test/apps/?pc_app=notater' === $links[0]['url'], 'Help must link back to the selected board.' );
+$notater_test_access = false;
+notater_test_assert( ! str_contains( $board->render(), 'Du kan sætte dine egne sedler på opslagstavlen.' ), 'The help page requires board access.' );
+$notater_test_access = true;
+$notater_test_launcher = true;
+$_GET = array( 'pc_app_view' => 'about' );
+$_SERVER['REQUEST_URI'] = '/apps/?pc_app=notater&pc_app_view=about';
+notater_test_assert( 'https://example.test/apps/?pc_app=notater' === $board->get_menu_links()[0]['url'], 'The about view must offer a clean return to the board.' );
+$notater_test_launcher = false;
+$_GET = array( 'notater_view' => 'help' );
+$_SERVER['REQUEST_URI'] = '/pc-app/notater/?notater_view=help';
+notater_test_assert( str_contains( $board->render(), '<nav><a href="https://example.test/pc-app/notater/">Tilbage til tavlen</a></nav>' ), 'Standalone shortcode navigation must retain the app path.' );
+$wpdb->fail_read = false;
 
 echo "Notater board tests passed.\n";

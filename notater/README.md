@@ -1,6 +1,6 @@
 # Notater
 
-Notater er en fælles køleskabstavle til lokale brugere i Plugin Controller.
+Notater er en fælles opslagstavle til lokale brugere i Plugin Controller.
 Alle, der har adgang til Notater, kan se og oprette de samme tekstsedler.
 
 ## Kom i gang
@@ -9,6 +9,7 @@ Alle, der har adgang til Notater, kan se og oprette de samme tekstsedler.
 2. Giv de ønskede brugere adgang til **Notater** under Plugin Controller → Local Access.
 3. Åbn Notater fra app-launcheren på siden med `[plugin_controller_apps]`.
    Tavlen kan også indsættes direkte på en side med `[notater_board]`.
+   I menuen øverst findes **Sådan bruger du tavlen** med en kort forklaring.
 4. Vælg **Skriv et notat**, udfyld en overskrift og eventuelt indhold, og sæt det på tavlen.
 5. Tryk på en seddel med indhold for at åbne den. Den kan lukkes med luk-knappen eller Escape.
 6. Træk en seddel til en anden placering på tavlen. Placeringen gemmes fælles;

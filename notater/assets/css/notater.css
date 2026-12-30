@@ -6,6 +6,15 @@
 	font-family: system-ui, sans-serif;
 }
 
+.notater-menu {
+	text-align: right;
+}
+
+.notater-menu .pc-app-menu__links {
+	left: auto;
+	right: 0;
+}
+
 .notater-header {
 	padding: 0 0.4rem 1rem;
 }
@@ -122,7 +131,16 @@
 }
 
 .notater-live-status:empty {
-	visibility: hidden;
+	display: none;
+}
+
+.notater-move-announcement {
+	clip-path: inset(50%);
+	height: 1px;
+	overflow: hidden;
+	position: absolute;
+	white-space: nowrap;
+	width: 1px;
 }
 
 .notater-compose-dialog,

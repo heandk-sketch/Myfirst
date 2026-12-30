@@ -20,6 +20,7 @@ class Notater_Board {
 	private string $draft_title = '';
 	private string $draft = '';
 	private bool $draft_locked = false;
+	private bool $menu_registered = false;
 
 	private static function table(): string {
 		global $wpdb;
@@ -86,6 +87,9 @@ class Notater_Board {
 			add_action( 'admin_notices', array( $this, 'database_notice' ) );
 		}
 		pc_register_access_plugin( self::ACCESS_KEY, __( 'Notater', 'notater' ), 'notater_board', array(), NOTATER_PLUGIN_FILE );
+		if ( function_exists( 'pc_register_app_menu' ) ) {
+			$this->menu_registered = pc_register_app_menu( self::ACCESS_KEY, array( $this, 'get_menu_links' ), '☰', __( 'Notatmenu', 'notater' ) );
+		}
 		add_action( 'init', array( $this, 'handle_submission' ) );
 		add_action( 'wp_ajax_notater_create', array( $this, 'handle_ajax_submission' ) );
 		add_action( 'wp_ajax_nopriv_notater_create', array( $this, 'handle_ajax_submission' ) );
@@ -99,6 +103,51 @@ class Notater_Board {
 		add_action( 'wp_ajax_nopriv_notater_move', array( $this, 'handle_ajax_move' ) );
 		add_shortcode( 'notater_board', array( $this, 'render' ) );
 		add_action( 'send_headers', array( $this, 'disable_cache' ), 1000 );
+	}
+
+	private function board_url(): string {
+		$request_uri = isset( $_SERVER['REQUEST_URI'] ) && is_string( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '/';
+		return remove_query_arg( array( 'notater_view', 'notater_status', 'pc_app_view' ), wp_validate_redirect( home_url( $request_uri ), home_url( '/' ) ) );
+	}
+
+	/**
+	 * @return array<int, array{label: string, url: string}>
+	 */
+	public function get_menu_links(): array {
+		$view = isset( $_GET['notater_view'] ) && is_string( $_GET['notater_view'] ) ? sanitize_key( wp_unslash( $_GET['notater_view'] ) ) : '';
+		$app_view = isset( $_GET['pc_app_view'] ) && is_string( $_GET['pc_app_view'] ) ? sanitize_key( wp_unslash( $_GET['pc_app_view'] ) ) : '';
+		if ( 'help' === $view || 'about' === $app_view ) {
+			return array( array( 'label' => __( 'Tilbage til tavlen', 'notater' ), 'url' => $this->board_url() ) );
+		}
+		return array( array( 'label' => __( 'Sådan bruger du tavlen', 'notater' ), 'url' => add_query_arg( 'notater_view', 'help', $this->board_url() ) ) );
+	}
+
+	private function render_menu(): string {
+		if ( $this->menu_registered && function_exists( 'pc_is_rendering_app' ) && pc_is_rendering_app( self::ACCESS_KEY ) ) {
+			return '';
+		}
+		$links = $this->get_menu_links();
+		if ( ! function_exists( 'pc_render_app_menu' ) ) {
+			return '<p><a href="' . esc_url( $links[0]['url'] ) . '">' . esc_html( $links[0]['label'] ) . '</a></p>';
+		}
+		return '<div class="notater-menu">' . pc_render_app_menu( $links, '☰', __( 'Notatmenu', 'notater' ) ) . '</div>';
+	}
+
+	private function render_help(): string {
+		ob_start();
+		?>
+		<section class="notater-board" aria-labelledby="notater-help-title">
+			<?php echo $this->render_menu(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Menu markup is escaped by Plugin Controller. ?>
+			<header class="notater-header">
+				<h2 id="notater-help-title"><?php esc_html_e( 'Sådan bruger du tavlen', 'notater' ); ?></h2>
+			</header>
+			<p><?php esc_html_e( 'Du kan sætte dine egne sedler på opslagstavlen.', 'notater' ); ?></p>
+			<p><?php esc_html_e( 'Tavlen kan også vise kommende begivenheder fra kalenderen, hvis du har adgang til den.', 'notater' ); ?></p>
+			<p><?php esc_html_e( 'Når du flytter et notat, gemmes placeringen for alle.', 'notater' ); ?></p>
+			<p><a href="<?php echo esc_url( $this->board_url() ); ?>"><?php esc_html_e( 'Tilbage til tavlen', 'notater' ); ?></a></p>
+		</section>
+		<?php
+		return (string) ob_get_clean();
 	}
 
 	public function disable_cache(): void {
@@ -562,6 +611,10 @@ class Notater_Board {
 		}
 
 		wp_enqueue_style( 'notater-board', NOTATER_PLUGIN_URL . 'assets/css/notater.css', array(), NOTATER_VERSION );
+		$view = isset( $_GET['notater_view'] ) && is_string( $_GET['notater_view'] ) ? sanitize_key( wp_unslash( $_GET['notater_view'] ) ) : '';
+		if ( 'help' === $view ) {
+			return $this->render_help();
+		}
 		wp_enqueue_script( 'notater-board', NOTATER_PLUGIN_URL . 'assets/js/notater.js', array(), NOTATER_VERSION, true );
 
 		global $wpdb;
@@ -596,11 +649,11 @@ class Notater_Board {
 		ob_start();
 		?>
 		<section class="notater-board" aria-labelledby="notater-title">
+			<?php echo $this->render_menu(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Menu markup is escaped by Plugin Controller. ?>
 			<header class="notater-header">
 				<div>
 					<p class="notater-eyebrow"><?php esc_html_e( 'Et lille sted til det vigtige', 'notater' ); ?></p>
 					<h2 id="notater-title"><?php esc_html_e( 'Notater', 'notater' ); ?></h2>
-					<p><?php esc_html_e( 'Sæt en seddel på køleskabet, eller se aktuelle opslag fra dine apps.', 'notater' ); ?></p>
 				</div>
 			</header>
 
@@ -631,6 +684,7 @@ class Notater_Board {
 			</details>
 
 			<p class="notater-live-status" role="status" aria-live="polite"></p>
+			<span class="notater-move-announcement" role="status" aria-live="polite"></span>
 			<div class="notater-surface">
 				<?php if ( $read_error ) : ?>
 					<p class="notater-empty" role="alert"><?php esc_html_e( 'Notaterne kunne ikke hentes. Prøv igen senere.', 'notater' ); ?></p>
@@ -653,7 +707,7 @@ class Notater_Board {
 				data-ajax-url="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>"
 				data-move-nonce="<?php echo esc_attr( wp_create_nonce( 'notater_move_' . $user_id ) ); ?>"
 				data-move-ready="<?php esc_attr_e( 'Brug piletasterne til at flytte notatet. Tryk Enter for at gemme eller Escape for at annullere.', 'notater' ); ?>"
-				data-move-saved="<?php esc_attr_e( 'Notatets placering er gemt for alle.', 'notater' ); ?>"
+				data-move-announcement="<?php esc_attr_e( 'Placeringen er gemt.', 'notater' ); ?>"
 				data-move-uncertain="<?php esc_attr_e( 'Placeringen kunne ikke bekræftes. Genindlæs tavlen for at kontrollere den.', 'notater' ); ?>"
 				data-move-no-space="<?php esc_attr_e( 'Der er ikke plads til at flytte notaterne uden for meget overlap.', 'notater' ); ?>"
 				data-move-busy="<?php esc_attr_e( 'Vent, mens tavlen opdateres.', 'notater' ); ?>"

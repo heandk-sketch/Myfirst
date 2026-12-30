@@ -24,6 +24,7 @@
 		const trash = board.querySelector( '.notater-trash' );
 		const trashDialog = board.querySelector( '.notater-trash-dialog' );
 		const liveStatus = board.querySelector( '.notater-live-status' );
+		const moveAnnouncement = board.querySelector( '.notater-move-announcement' );
 		const noteList = board.querySelector( '.notater-notes' );
 		const surface = board.querySelector( '.notater-surface' );
 		const positions = new Map();
@@ -395,6 +396,7 @@
 				applyLayers();
 				refreshPositions();
 				liveStatus.textContent = '';
+				moveAnnouncement.textContent = '';
 				const data = new FormData();
 				data.set( 'action', 'notater_move' );
 				data.set( 'notater_move_nonce', deleteSettings.dataset.moveNonce );
@@ -455,7 +457,7 @@
 					savedPositions.set( item, value );
 					savedLayers.set( item, noteLayers.get( item ) );
 				} );
-				liveStatus.textContent = deleteSettings.dataset.moveSaved;
+				moveAnnouncement.textContent = deleteSettings.dataset.moveAnnouncement;
 				finishSaving();
 			}
 
