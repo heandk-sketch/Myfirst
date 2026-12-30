@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Plugin Controller
  * Description:       Fælles admin-menu og indstillings-API til WordPress-plugins.
- * Version:           1.0.9
+ * Version:           1.2.0
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * Author:            Plugin Controller
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PC_PLUGIN_VERSION', '1.0.9' );
+define( 'PC_PLUGIN_VERSION', '1.2.0' );
 define( 'PC_PLUGIN_FILE', __FILE__ );
 define( 'PC_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PC_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -46,6 +46,48 @@ function pc_register_note_provider( string $slug, string $label, callable $callb
  */
 function pc_get_live_notes(): array {
 	return PC_Plugin_Controller_Notes::get_notes();
+}
+
+/**
+ * Saves the current local user's subscription to an automatic note.
+ *
+ * @param string $key     Subscription key.
+ * @param bool   $enabled Whether the user subscribes.
+ * @return void
+ */
+function pc_set_note_subscription( string $key, bool $enabled ): void {
+	PC_Plugin_Controller_Notes::set_subscription( $key, $enabled );
+}
+
+/**
+ * Checks whether the current local user subscribes to an automatic note.
+ *
+ * @param string $key Subscription key.
+ * @return bool
+ */
+function pc_has_note_subscription( string $key ): bool {
+	return PC_Plugin_Controller_Notes::has_subscription( $key );
+}
+
+/**
+ * Saves a choice about the current local user's automatic notes.
+ *
+ * @param string $key   Preference key.
+ * @param string $value Value already validated by the caller.
+ * @return void
+ */
+function pc_set_note_preference( string $key, string $value ): void {
+	PC_Plugin_Controller_Notes::set_preference( $key, $value );
+}
+
+/**
+ * Returns a note choice for the current local user, or an empty string.
+ *
+ * @param string $key Preference key.
+ * @return string
+ */
+function pc_get_note_preference( string $key ): string {
+	return PC_Plugin_Controller_Notes::get_preference( $key );
 }
 
 /**

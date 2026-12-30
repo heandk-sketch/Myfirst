@@ -90,6 +90,12 @@ nøgler og `errors` med fejlmeddelelser. Tavlen skal selv kontrollere brugerens
 adgang til tavlen og escape indholdet. Notaterne hentes ved hver visning og lagres
 ikke af controlleren. Kilderne virker også, når en tavle ikke er installeret.
 
+Abonnementer på automatiske notater gemmes pr. lokal bruger med
+`pc_set_note_subscription( $key, $enabled )` og læses af kilden med
+`pc_has_note_subscription( $key )`. Tavlen skal tjekke nonce og adgang, før den
+gemmer. Valg med flere muligheder gemmes på samme måde med
+`pc_set_note_preference( $key, $value )` og `pc_get_note_preference( $key )`.
+
 ## Fælles app-launcher
 
 Opret én WordPress-side med shortcode `[plugin_controller_apps]`. Den lokale

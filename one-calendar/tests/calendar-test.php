@@ -38,6 +38,8 @@ function has_shortcode( $content, $shortcode ): bool { return str_contains( $con
 function nocache_headers(): void { $GLOBALS['cm_test_nocache_calls'] = ( $GLOBALS['cm_test_nocache_calls'] ?? 0 ) + 1; }
 function pc_local_user_can_access( $slug ): bool { return $GLOBALS['cm_test_access']; }
 function pc_get_local_access_user_id(): int { return $GLOBALS['cm_test_user']; }
+function pc_get_note_preference( string $key ): string { return 'calendar_period' === $key ? $GLOBALS['cm_test_period'] ?? '' : ''; }
+function pc_has_note_subscription( string $key ): bool { return 'holiday_countdown' === $key && ! empty( $GLOBALS['cm_test_subscribed'] ); }
 function pc_get_local_access_plugin_data( $slug ): ?array { return $GLOBALS['cm_test_selections'][ $GLOBALS['cm_test_user'] ] ?? null; }
 function pc_get_local_access_users(): array { return $GLOBALS['cm_test_users']; }
 function current_user_can( $capability ): bool { return $GLOBALS['cm_test_admin'] ?? true; }
@@ -284,6 +286,21 @@ cm_test_assert( array(
 	$today->modify( '+1 day' )->format( 'j/n' ) . ' - Repeat',
 	$today->modify( '+2 days' )->format( 'j/n' ) . ' - Repeat',
 ) === array_column( $live, 'title' ) && 4 === count( array_unique( array_column( $live, 'id' ) ) ), 'Ongoing, all-day and recurring notes must show each occurrence start date.' );
+$cm_test_period = '2w';
+cm_test_assert( in_array( $today->modify( '+7 days' )->format( 'j/n' ) . ' - Outside', array_column( $calendar->live_notes(), 'title' ), true ), 'A longer chosen period must include later events.' );
+$cm_test_period = '';
+$cm_test_xml = $original_xml;
+
+$cm_test_subscribed = true;
+$holiday_start = $today->modify( '+12 days' );
+$holiday_ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\n"
+	. "BEGIN:VEVENT\r\nUID:ongoing-holiday\r\nDTSTART;VALUE=DATE:" . $today->format( 'Ymd' ) . "\r\nDTEND;VALUE=DATE:" . $today->modify( '+2 days' )->format( 'Ymd' ) . "\r\nSUMMARY:Juleferie\r\nEND:VEVENT\r\n"
+	. "BEGIN:VEVENT\r\nUID:next-holiday\r\nDTSTART;VALUE=DATE:" . $holiday_start->format( 'Ymd' ) . "\r\nDTEND;VALUE=DATE:" . $holiday_start->modify( '+7 days' )->format( 'Ymd' ) . "\r\nSUMMARY:Vinterferie\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+$cm_test_xml = '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:propstat><d:prop><c:calendar-data>' . htmlspecialchars( $holiday_ics, ENT_XML1, 'UTF-8' ) . '</c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>';
+$live = $calendar->live_notes();
+cm_test_assert( $holiday_start->format( 'j/n' ) . ' - 12 dage til Vinterferie' === $live[ count( $live ) - 1 ]['title'], 'Subscribers must see a countdown to the next holiday that has not started.' );
+$cm_test_subscribed = false;
+cm_test_assert( ! str_contains( implode( ' ', array_column( $calendar->live_notes(), 'title' ) ), 'dage til' ), 'The countdown must require a subscription.' );
 $cm_test_xml = $original_xml;
 $cm_test_requests = array();
 $saved_xml = $cm_test_xml;

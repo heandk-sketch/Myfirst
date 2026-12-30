@@ -53,19 +53,28 @@ og bevares, når pluginet deaktiveres. Notater kan endnu ikke redigeres.
 ## Automatiske kalendernotater
 
 Med Plugin Controller 1.0.9 og One Calendar aktive vises én automatisk seddel
-pr. kalenderbegivenhed i de næste syv kalenderdage inklusive i dag. Afsluttede
+pr. kalenderbegivenhed i den valgte periode fra i dag: 1 uge (standard), 2 uger
+eller 1 måned. Perioden vælges pr. bruger under **Abonnementer** og kræver
+Plugin Controller 1.2.0 og One Calendar 0.9.18. Afsluttede
 begivenheder forsvinder; gentagne begivenheder vises enkeltvis. Sedlerne
 hentes på ny, når tavlen åbnes, og viser startdatoen forrest i overskriften
 (fx `27/1 - Aftale`). Sedlen viser også start, slut og eventuelt sted.
 De vises kun for brugere med adgang til både Notater og den valgte kalenderkonto.
 Hvis kalenderen ikke kan hentes, vises en fejl i stedet for et tomt overblik.
 
-Under **Vejrindstillinger** i menuen kan hver bruger vælge dagsvejr fra DMI for
-Bagsværd, Marielyst på Falster eller begge steder. Ingen vejrnotater vises som
-standard. Vejret vises som en automatisk seddel med stednavnet i overskriften,
-fx **Bagsværd – dagens vejr**, og vejrdata på forsiden og
-temperatur, skydække, nedbør, vindstød, sted og kilde på bagsiden. Vejrdata
-cachet i 30 minutter og er finkornet pr. bruger.
+Under **Abonnementer** i menuen kan hver bruger vælge automatiske notater. Intet
+er valgt som standard.
+
+- **Dagens vejr fra DMI** for Bagsværd, Marielyst på Falster eller begge steder.
+  Overskriften indeholder stednavnet, fx **Bagsværd – dagens vejr**. Data caches
+  i 30 minutter pr. sted. Svarer DMI ikke, står det på sedlen.
+- **Dagens sparetip**: et generelt råd, som skifter dagligt.
+- **Skiskydning**: nedtælling til næste World Cup- eller VM-løb i 2026/27.
+  Bagsiden viser hele stævnets program for ugen.
+  Programmet ligger i `includes/biathlon-schedule.php` og opdateres ikke selv.
+  Efter 21. marts 2027 vises intet, før en ny sæson er lagt ind.
+- **Nedtælling til ferie**: kræver One Calendar 0.9.16, Plugin Controller 1.1.0
+  og adgang til kalenderen. Næste begivenhed med **ferie** i titlen vises.
 
 Kalendersedlerne kan flyttes på samme måde som andre sedler, og placeringen er
 fælles. De kan ikke slettes fra tavlen; de følger kalenderen automatisk. Kun

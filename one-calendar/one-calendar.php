@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       One Calendar
  * Description:       Delt one.com-kalender til lokale brugere i Plugin Controller.
- * Version:           0.9.15
+ * Version:           0.9.18
  * Requires at least: 6.0
  * Requires PHP:      8.2
  * License:           GPL-2.0-or-later
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 define( 'CM_PLUGIN_FILE', __FILE__ );
 define( 'CM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
-define( 'CM_PLUGIN_VERSION', '0.9.15' );
+define( 'CM_PLUGIN_VERSION', '0.9.18' );
 require_once CM_PLUGIN_DIR . 'includes/class-one-calendar.php';
 
 add_action(

@@ -115,7 +115,9 @@ class CM_Calendar {
 		try {
 			$now = new DateTimeImmutable( 'now', wp_timezone() );
 			$start = $now->setTime( 0, 0 );
-			$end = $start->modify( '+7 days' );
+			$periods = array( '1w' => '+7 days', '2w' => '+14 days', '1m' => '+1 month' );
+			$period = function_exists( 'pc_get_note_preference' ) ? pc_get_note_preference( 'calendar_period' ) : '';
+			$end = $start->modify( $periods[ $period ] ?? '+7 days' );
 			$utc = new DateTimeZone( 'UTC' );
 			$events = self::events( self::fetch_calendar( $account, $start->setTimezone( $utc ), $end->setTimezone( $utc ) ), $start, $end );
 			$notes = array();
@@ -145,11 +147,58 @@ Slut: %2$s', 'controller-calendar' ),
 					'content' => $content,
 				);
 			}
+			if ( function_exists( 'pc_has_note_subscription' ) && pc_has_note_subscription( 'holiday_countdown' ) ) {
+				$countdown = self::holiday_countdown( $account, $account_id, $start );
+				if ( null !== $countdown ) {
+					$notes[] = $countdown;
+				}
+			}
 			return $notes;
 		} catch ( Throwable $exception ) {
 			error_log( 'Controller Calendar: calendar notes access failed.' );
 			return new WP_Error( 'cm_notes_fetch', __( 'Kalendernotaterne kunne ikke hentes. Prøv igen senere.', 'controller-calendar' ) );
 		}
+	}
+
+	/**
+	 * Counts down to the next event within a year with "ferie" in its title.
+	 * A failure here must not hide the ordinary calendar notes.
+	 *
+	 * @return array{id: string, title: string, content: string}|null
+	 */
+	private static function holiday_countdown( array $account, string $account_id, DateTimeImmutable $today ): ?array {
+		$holiday = array();
+		try {
+			$from = $today->modify( '+1 day' );
+			$to = $today->modify( '+1 year' );
+			$utc = new DateTimeZone( 'UTC' );
+			foreach ( self::events( self::fetch_calendar( $account, $from->setTimezone( $utc ), $to->setTimezone( $utc ) ), $from, $to ) as $event ) {
+				// An ongoing holiday overlaps the range, but there is nothing left to count down to.
+				if ( $event['start'] < $from || false === stripos( $event['title'], 'ferie' ) ) {
+					continue;
+				}
+				$holiday = array(
+					'id'    => hash( 'sha256', $account_id . "\0" . $event['uid'] . "\0" . $event['start']->format( 'U' ) ),
+					'title' => $event['title'],
+					'start' => $event['start']->setTimezone( wp_timezone() )->format( 'Y-m-d' ),
+				);
+				break;
+			}
+		} catch ( Throwable $exception ) {
+			error_log( 'Controller Calendar: holiday countdown failed.' );
+			return null;
+		}
+		if ( empty( $holiday ) ) {
+			return null;
+		}
+		$start = new DateTimeImmutable( $holiday['start'], wp_timezone() );
+		$days = (int) $today->diff( $start )->days;
+		$format = 1 === $days ? __( '%1$s - %2$d dag til %3$s', 'controller-calendar' ) : __( '%1$s - %2$d dage til %3$s', 'controller-calendar' );
+		return array(
+			'id'      => 'countdown-' . $holiday['id'],
+			'title'   => sprintf( $format, $start->format( 'j/n' ), $days, $holiday['title'] ),
+			'content' => sprintf( __( 'Start: %s', 'controller-calendar' ), wp_date( get_option( 'date_format' ), $start->getTimestamp(), wp_timezone() ) ),
+		);
 	}
 
 	/**

@@ -36,6 +36,10 @@ PHP-afhængighederne og kontrollerer både kalenderens visning og rulning til da
 
 ## Notater på tavlen
 
+Brugere, der abonnerer på ferienedtælling under **Abonnementer** i Notater, får
+et notat med antal dage til næste begivenhed med **ferie** i titlen (højst et år
+frem). Kræver Plugin Controller 1.1.0.
+
 Med Plugin Controller 1.0.9 og Notater aktive vises kommende kalenderbegivenheder
 automatisk som individuelle sedler for brugere med adgang til begge apps og den
 valgte kalenderkonto. Tavlen viser de næste syv kalenderdage inklusive i dag.

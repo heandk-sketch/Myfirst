@@ -134,11 +134,11 @@
 	display: none;
 }
 
-.notater-weather-settings {
+.notater-subscriptions {
 	max-width: 34rem;
 }
 
-.notater-weather-settings fieldset {
+.notater-subscriptions fieldset {
 	border: 1px solid #d6e0d9;
 	border-radius: 0.75rem;
 	display: grid;
@@ -147,13 +147,14 @@
 	padding: 1rem;
 }
 
-.notater-weather-settings label {
+.notater-subscriptions label {
 	align-items: center;
 	display: flex;
 	gap: 0.5rem;
+	min-height: 2.75rem;
 }
 
-.notater-weather-settings button[type="submit"] {
+.notater-subscriptions button[type="submit"] {
 	background: #315e55;
 	border: 0;
 	border-radius: 999px;

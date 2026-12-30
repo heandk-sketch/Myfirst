@@ -9,6 +9,7 @@ define( 'NOTATER_PLUGIN_FILE', __FILE__ );
 define( 'NOTATER_PLUGIN_URL', 'https://example.test/notater/' );
 define( 'NOTATER_VERSION', '0.1.0' );
 define( 'MINUTE_IN_SECONDS', 60 );
+define( 'HOUR_IN_SECONDS', 3600 );
 
 class Notater_Test_Stop extends RuntimeException {}
 class Notater_Test_Json extends RuntimeException {
@@ -733,7 +734,7 @@ $_SERVER['REQUEST_URI'] = '/apps/?pc_app=notater';
 $board = new Notater_Board();
 $board->init();
 $links = $board->get_menu_links();
-notater_test_assert( 'Vejrindstillinger' === $links[0]['label'] && 'https://example.test/apps/?pc_app=notater&notater_view=settings' === $links[0]['url'] && 'Sådan bruger du tavlen' === $links[1]['label'] && 'https://example.test/apps/?pc_app=notater&notater_view=help' === $links[1]['url'], 'The app menu must link to weather settings and help while keeping the app selected.' );
+notater_test_assert( 'Abonnementer' === $links[0]['label'] && 'https://example.test/apps/?pc_app=notater&notater_view=settings' === $links[0]['url'] && 'Sådan bruger du tavlen' === $links[1]['label'] && 'https://example.test/apps/?pc_app=notater&notater_view=help' === $links[1]['url'], 'The app menu must link to weather settings and help while keeping the app selected.' );
 $rendered = $board->render();
 notater_test_assert( ! str_contains( $rendered, 'Du kan sætte dine egne sedler på opslagstavlen.' ) && ! str_contains( $rendered, 'Notatets placering er gemt for alle.' ) && ! str_contains( $rendered, '<nav>' ), 'The board must omit explanatory texts and avoid a duplicate launcher menu.' );
 $_GET['notater_view'] = 'help';
@@ -760,6 +761,7 @@ $notater_test_user_meta[1]['notater_show_weather_bagsvaerd'] = '1';
 $notater_test_user_meta[1]['notater_show_weather_marielyst'] = '1';
 $weather_notes = ( new Notater_Board() )->weather_note();
 notater_test_assert( 2 === count( $weather_notes ), 'Both selected weather locations must produce live weather notes.' );
+notater_test_assert( str_contains( $weather_notes[0]['content'], '4320.0 mm/t' ), 'DMI rain rates per second must be shown per hour.' );
 notater_test_assert( 'Bagsværd – dagens vejr' === $weather_notes[0]['title'] && 'Marielyst på Falster – dagens vejr' === $weather_notes[1]['title'] && str_contains( $weather_notes[0]['content'], 'Bagsværd' ) && str_contains( $weather_notes[1]['content'], 'Marielyst på Falster' ), 'Weather note titles must show the location first.' );
 notater_test_assert( 2 === count( $notater_test_weather_requests ) && str_contains( $notater_test_weather_requests[0], '55.765314' ) && str_contains( $notater_test_weather_requests[1], '54.697780' ), 'Weather requests must use both selected coordinates.' );
 unset( $notater_test_user_meta[1]['notater_show_weather_bagsvaerd'] );
@@ -772,5 +774,17 @@ $weather_settings = ( new Notater_Board() )->render();
 notater_test_assert( str_contains( $weather_settings, 'name="notater_show_weather_bagsvaerd"' ) && str_contains( $weather_settings, 'name="notater_show_weather_marielyst"' ) && str_contains( $weather_settings, 'Marielyst på Falster' ), 'The settings page must offer both locations independently.' );
 $links = ( new Notater_Board() )->get_menu_links();
 notater_test_assert( 'Tilbage til tavlen' === $links[0]['label'], 'The settings page must link back to the board.' );
+
+$notater_test_user_meta[1]['notater_show_savings_tip'] = '1';
+$notater_test_transients = array();
+$notater_test_weather_response = array( 'status' => 429, 'body' => '' );
+$subscribed = ( new Notater_Board() )->subscription_notes();
+notater_test_assert( 2 === count( $subscribed ) && str_contains( $subscribed[0]['content'], 'kunne ikke hentes' ) && 'savings-tip' === $subscribed[1]['id'], 'A DMI failure must not block the other subscribed notes.' );
+
+$race = ( new Notater_Board() )->biathlon_note( new DateTimeImmutable( '2026-12-30 21:00', wp_timezone() ) );
+notater_test_assert( '2/1 - 3 dage til skiskydning' === $race['title'] && str_contains( $race['content'], 'Pokljuka' ) && str_contains( $race['content'], 'Søndag 3/1' ) && ! str_contains( $race['content'], '6/1' ), 'The countdown must show the whole programme of the next event only.' );
+$race = ( new Notater_Board() )->biathlon_note( new DateTimeImmutable( '2027-01-02 12:00', wp_timezone() ) );
+notater_test_assert( '2/1 - skiskydning i dag' === $race['title'] && str_contains( $race['content'], '11:25' ), 'Races already started must stay in the programme.' );
+notater_test_assert( null === ( new Notater_Board() )->biathlon_note( new DateTimeImmutable( '2027-03-22', wp_timezone() ) ), 'No countdown after the last listed race.' );
 
 echo "Notater board tests passed.\n";

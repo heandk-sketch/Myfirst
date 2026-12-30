@@ -18,6 +18,8 @@ class Notater_Board {
 	private const WEATHER_BAGSVAERD_META_KEY = 'notater_show_weather_bagsvaerd';
 	private const WEATHER_MARIELYST_META_KEY = 'notater_show_weather_marielyst';
 	private const WEATHER_LEGACY_META_KEY = 'notater_show_weather';
+	private const SAVINGS_TIP_META_KEY = 'notater_show_savings_tip';
+	private const BIATHLON_META_KEY = 'notater_show_biathlon';
 
 	private string $error = '';
 	private string $draft_title = '';
@@ -94,10 +96,10 @@ class Notater_Board {
 			$this->menu_registered = pc_register_app_menu( self::ACCESS_KEY, array( $this, 'get_menu_links' ), '☰', __( 'Notatmenu', 'notater' ) );
 		}
 		if ( function_exists( 'pc_register_note_provider' ) ) {
-			pc_register_note_provider( self::ACCESS_KEY, __( 'DMI-vejr', 'notater' ), array( $this, 'weather_note' ) );
+			pc_register_note_provider( self::ACCESS_KEY, __( 'Abonnement', 'notater' ), array( $this, 'subscription_notes' ) );
 		}
 		add_action( 'init', array( $this, 'handle_submission' ) );
-		add_action( 'init', array( $this, 'handle_weather_settings' ) );
+		add_action( 'init', array( $this, 'handle_subscriptions' ) );
 		add_action( 'wp_ajax_notater_create', array( $this, 'handle_ajax_submission' ) );
 		add_action( 'wp_ajax_nopriv_notater_create', array( $this, 'handle_ajax_submission' ) );
 		add_action( 'wp_ajax_notater_delete', array( $this, 'handle_ajax_delete' ) );
@@ -118,38 +120,61 @@ class Notater_Board {
 	}
 
 	/**
-	 * Saves the weather note preference for the authenticated local user.
+	 * Saves the automatic note subscriptions of the authenticated local user.
 	 */
-	public function handle_weather_settings(): void {
-		if ( wp_doing_ajax() || ! isset( $_SERVER['REQUEST_METHOD'], $_POST['notater_weather_action'] ) || 'POST' !== $_SERVER['REQUEST_METHOD'] || 'save_weather' !== sanitize_key( wp_unslash( $_POST['notater_weather_action'] ) ) ) {
+	public function handle_subscriptions(): void {
+		if ( wp_doing_ajax() || ! isset( $_SERVER['REQUEST_METHOD'], $_POST['notater_subscription_action'] ) || 'POST' !== $_SERVER['REQUEST_METHOD'] || 'save_subscriptions' !== sanitize_key( wp_unslash( $_POST['notater_subscription_action'] ) ) ) {
 			return;
 		}
 		$user_id = pc_get_local_access_user_id();
 		if ( ! $user_id || ! pc_local_user_can_access( self::ACCESS_KEY ) ) {
 			wp_die( esc_html__( 'Du har ikke adgang til Notater.', 'notater' ), '', array( 'response' => 403 ) );
 		}
-		$nonce = isset( $_POST['notater_weather_nonce'] ) && is_string( $_POST['notater_weather_nonce'] ) ? sanitize_text_field( wp_unslash( $_POST['notater_weather_nonce'] ) ) : '';
-		if ( ! wp_verify_nonce( $nonce, 'notater_weather_' . $user_id ) ) {
+		$nonce = isset( $_POST['notater_subscription_nonce'] ) && is_string( $_POST['notater_subscription_nonce'] ) ? sanitize_text_field( wp_unslash( $_POST['notater_subscription_nonce'] ) ) : '';
+		if ( ! wp_verify_nonce( $nonce, 'notater_subscriptions_' . $user_id ) ) {
 			wp_die( esc_html__( 'Sikkerhedstjekket fejlede. Genindlæs siden, og prøv igen.', 'notater' ), '', array( 'response' => 403 ) );
 		}
-		$bagsvaerd = isset( $_POST['notater_show_weather_bagsvaerd'] ) && '1' === sanitize_key( wp_unslash( $_POST['notater_show_weather_bagsvaerd'] ) );
-		$marielyst = isset( $_POST['notater_show_weather_marielyst'] ) && '1' === sanitize_key( wp_unslash( $_POST['notater_show_weather_marielyst'] ) );
-		if ( $bagsvaerd ) {
-			update_user_meta( $user_id, self::WEATHER_BAGSVAERD_META_KEY, '1' );
-		} else {
-			delete_user_meta( $user_id, self::WEATHER_BAGSVAERD_META_KEY );
-		}
-		if ( $marielyst ) {
-			update_user_meta( $user_id, self::WEATHER_MARIELYST_META_KEY, '1' );
-		} else {
-			delete_user_meta( $user_id, self::WEATHER_MARIELYST_META_KEY );
+		$fields = array(
+			'notater_show_weather_bagsvaerd' => self::WEATHER_BAGSVAERD_META_KEY,
+			'notater_show_weather_marielyst' => self::WEATHER_MARIELYST_META_KEY,
+			'notater_show_savings_tip'       => self::SAVINGS_TIP_META_KEY,
+			'notater_show_biathlon'          => self::BIATHLON_META_KEY,
+		);
+		foreach ( $fields as $field => $meta_key ) {
+			if ( isset( $_POST[ $field ] ) && '1' === sanitize_key( wp_unslash( $_POST[ $field ] ) ) ) {
+				update_user_meta( $user_id, $meta_key, '1' );
+			} else {
+				delete_user_meta( $user_id, $meta_key );
+			}
 		}
 		delete_user_meta( $user_id, self::WEATHER_LEGACY_META_KEY );
-		$return_url = isset( $_POST['notater_weather_return_url'] ) && is_string( $_POST['notater_weather_return_url'] )
-			? wp_validate_redirect( esc_url_raw( wp_unslash( $_POST['notater_weather_return_url'] ) ), home_url( '/' ) )
+		if ( $this->can_subscribe_to_countdown() ) {
+			pc_set_note_subscription( 'holiday_countdown', isset( $_POST['notater_show_holiday_countdown'] ) && '1' === sanitize_key( wp_unslash( $_POST['notater_show_holiday_countdown'] ) ) );
+			$period = isset( $_POST['notater_calendar_period'] ) && is_string( $_POST['notater_calendar_period'] ) ? sanitize_key( wp_unslash( $_POST['notater_calendar_period'] ) ) : '';
+			if ( function_exists( 'pc_set_note_preference' ) && isset( self::calendar_periods()[ $period ] ) ) {
+				pc_set_note_preference( 'calendar_period', $period );
+			}
+		}
+		$return_url = isset( $_POST['notater_subscription_return_url'] ) && is_string( $_POST['notater_subscription_return_url'] )
+			? wp_validate_redirect( esc_url_raw( wp_unslash( $_POST['notater_subscription_return_url'] ) ), home_url( '/' ) )
 			: home_url( '/' );
-		wp_safe_redirect( add_query_arg( 'notater_status', 'weather_saved', $return_url ) );
+		wp_safe_redirect( add_query_arg( 'notater_status', 'subscriptions_saved', $return_url ) );
 		exit;
+	}
+
+	/**
+	 * @return array<string, string> Period keys read by One Calendar, with their labels.
+	 */
+	private static function calendar_periods(): array {
+		return array(
+			'1w' => __( '1 uge', 'notater' ),
+			'2w' => __( '2 uger', 'notater' ),
+			'1m' => __( '1 måned', 'notater' ),
+		);
+	}
+
+	private function can_subscribe_to_countdown(): bool {
+		return function_exists( 'pc_set_note_subscription' ) && pc_local_user_can_access( 'controller-calendar' );
 	}
 
 	/**
@@ -162,7 +187,7 @@ class Notater_Board {
 			return array( array( 'label' => __( 'Tilbage til tavlen', 'notater' ), 'url' => $this->board_url() ) );
 		}
 		return array(
-			array( 'label' => __( 'Vejrindstillinger', 'notater' ), 'url' => add_query_arg( 'notater_view', 'settings', $this->board_url() ) ),
+			array( 'label' => __( 'Abonnementer', 'notater' ), 'url' => add_query_arg( 'notater_view', 'settings', $this->board_url() ) ),
 			array( 'label' => __( 'Sådan bruger du tavlen', 'notater' ), 'url' => add_query_arg( 'notater_view', 'help', $this->board_url() ) ),
 		);
 	}
@@ -188,7 +213,7 @@ class Notater_Board {
 			</header>
 			<p><?php esc_html_e( 'Du kan sætte dine egne sedler på opslagstavlen.', 'notater' ); ?></p>
 			<p><?php esc_html_e( 'Tavlen kan også vise kommende begivenheder fra kalenderen, hvis du har adgang til den.', 'notater' ); ?></p>
-			<p><?php esc_html_e( 'Du kan vælge, om dagens vejr fra DMI skal vises som et notat. Du kan vælge Bagsværd eller Marielyst på Falster. Valget gælder kun dig.', 'notater' ); ?></p>
+			<p><?php esc_html_e( 'Under Abonnementer i menuen kan du vælge automatiske notater: dagens vejr fra DMI for Bagsværd eller Marielyst på Falster, dagens sparetip, nedtælling til skiskydning og nedtælling til næste ferie i kalenderen. Valget gælder kun dig.', 'notater' ); ?></p>
 			<p><?php esc_html_e( 'Når du flytter et notat, gemmes placeringen for alle.', 'notater' ); ?></p>
 			<p><a href="<?php echo esc_url( $this->board_url() ); ?>"><?php esc_html_e( 'Tilbage til tavlen', 'notater' ); ?></a></p>
 		</section>
@@ -196,39 +221,200 @@ class Notater_Board {
 		return (string) ob_get_clean();
 	}
 
-	private function render_weather_settings(): string {
+	private function render_subscriptions(): string {
 		$user_id = pc_get_local_access_user_id();
 		$bagsvaerd = '1' === get_user_meta( $user_id, self::WEATHER_BAGSVAERD_META_KEY, true );
 		$marielyst = '1' === get_user_meta( $user_id, self::WEATHER_MARIELYST_META_KEY, true );
 		if ( ! $bagsvaerd && ! $marielyst && '1' === get_user_meta( $user_id, self::WEATHER_LEGACY_META_KEY, true ) ) {
 			$bagsvaerd = true;
 		}
-		$saved = isset( $_GET['notater_status'] ) && 'weather_saved' === sanitize_key( wp_unslash( $_GET['notater_status'] ) );
+		$savings_tip = '1' === get_user_meta( $user_id, self::SAVINGS_TIP_META_KEY, true );
+		$saved = isset( $_GET['notater_status'] ) && 'subscriptions_saved' === sanitize_key( wp_unslash( $_GET['notater_status'] ) );
 		ob_start();
 		?>
-		<section class="notater-board" aria-labelledby="notater-weather-title">
+		<section class="notater-board" aria-labelledby="notater-subscriptions-title">
 			<?php echo $this->render_menu(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Menu markup is escaped by Plugin Controller. ?>
 			<header class="notater-header">
-				<h2 id="notater-weather-title"><?php esc_html_e( 'Vejrindstillinger', 'notater' ); ?></h2>
+				<h2 id="notater-subscriptions-title"><?php esc_html_e( 'Abonnementer', 'notater' ); ?></h2>
 			</header>
 			<?php if ( $saved ) : ?>
-				<p class="notater-message" role="status"><?php esc_html_e( 'Dine vejrindstillinger er gemt.', 'notater' ); ?></p>
+				<p class="notater-message" role="status"><?php esc_html_e( 'Dine abonnementer er gemt.', 'notater' ); ?></p>
 			<?php endif; ?>
-			<form class="notater-weather-settings" method="post" action="<?php echo esc_url( $this->board_url() ); ?>">
-				<p><?php esc_html_e( 'Vis dagens vejr fra DMI som notat på tavlen. Du kan vælge ét eller begge steder.', 'notater' ); ?></p>
+			<form class="notater-subscriptions" method="post" action="<?php echo esc_url( $this->board_url() ); ?>">
+				<p><?php esc_html_e( 'Vælg de automatiske notater, du vil se på tavlen.', 'notater' ); ?></p>
 				<fieldset>
-					<legend><?php esc_html_e( 'Sted', 'notater' ); ?></legend>
+					<legend><?php esc_html_e( 'Dagens vejr fra DMI', 'notater' ); ?></legend>
 					<label><input type="checkbox" name="notater_show_weather_bagsvaerd" value="1" <?php checked( $bagsvaerd ); ?> /> <?php esc_html_e( 'Bagsværd', 'notater' ); ?></label>
 					<label><input type="checkbox" name="notater_show_weather_marielyst" value="1" <?php checked( $marielyst ); ?> /> <?php esc_html_e( 'Marielyst på Falster', 'notater' ); ?></label>
 				</fieldset>
-				<input type="hidden" name="notater_weather_action" value="save_weather" />
-				<input type="hidden" name="notater_weather_return_url" value="<?php echo esc_url( add_query_arg( 'notater_view', 'settings', $this->board_url() ) ); ?>" />
-				<?php wp_nonce_field( 'notater_weather_' . $user_id, 'notater_weather_nonce' ); ?>
-				<button type="submit"><?php esc_html_e( 'Gem indstillinger', 'notater' ); ?></button>
+				<fieldset>
+					<legend><?php esc_html_e( 'Andet', 'notater' ); ?></legend>
+					<label><input type="checkbox" name="notater_show_savings_tip" value="1" <?php checked( $savings_tip ); ?> /> <?php esc_html_e( 'Dagens sparetip', 'notater' ); ?></label>
+					<label><input type="checkbox" name="notater_show_biathlon" value="1" <?php checked( '1' === get_user_meta( $user_id, self::BIATHLON_META_KEY, true ) ); ?> /> <?php esc_html_e( 'Skiskydning: nedtælling til næste konkurrence', 'notater' ); ?></label>
+					<?php if ( $this->can_subscribe_to_countdown() ) : ?>
+						<label><input type="checkbox" name="notater_show_holiday_countdown" value="1" <?php checked( pc_has_note_subscription( 'holiday_countdown' ) ); ?> /> <?php esc_html_e( 'Nedtælling til ferie', 'notater' ); ?></label>
+						<p><?php esc_html_e( 'Nedtællingen bruger næste begivenhed med “ferie” i titlen i din kalender.', 'notater' ); ?></p>
+					<?php endif; ?>
+				</fieldset>
+				<?php if ( $this->can_subscribe_to_countdown() && function_exists( 'pc_get_note_preference' ) ) : ?>
+					<?php $period = pc_get_note_preference( 'calendar_period' ); ?>
+					<fieldset>
+						<legend><?php esc_html_e( 'Kalenderopslag på tavlen', 'notater' ); ?></legend>
+						<?php foreach ( self::calendar_periods() as $value => $label ) : ?>
+							<label><input type="radio" name="notater_calendar_period" value="<?php echo esc_attr( $value ); ?>" <?php checked( isset( self::calendar_periods()[ $period ] ) ? $period === $value : '1w' === $value ); ?> /> <?php echo esc_html( $label ); ?></label>
+						<?php endforeach; ?>
+					</fieldset>
+				<?php endif; ?>
+				<input type="hidden" name="notater_subscription_action" value="save_subscriptions" />
+				<input type="hidden" name="notater_subscription_return_url" value="<?php echo esc_url( add_query_arg( 'notater_view', 'settings', $this->board_url() ) ); ?>" />
+				<?php wp_nonce_field( 'notater_subscriptions_' . $user_id, 'notater_subscription_nonce' ); ?>
+				<button type="submit"><?php esc_html_e( 'Gem abonnementer', 'notater' ); ?></button>
 			</form>
 		</section>
 		<?php
 		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Supplies all subscribed notes that Notater generates itself.
+	 *
+	 * @return array<int, array{id: string, title: string, content: string}>|WP_Error
+	 */
+	public function subscription_notes(): array|WP_Error {
+		$notes = $this->weather_note();
+		if ( is_wp_error( $notes ) ) {
+			return $notes;
+		}
+		$user_id = pc_get_local_access_user_id();
+		if ( $user_id && pc_local_user_can_access( self::ACCESS_KEY ) && '1' === get_user_meta( $user_id, self::SAVINGS_TIP_META_KEY, true ) ) {
+			$notes[] = $this->savings_tip_note();
+		}
+		if ( $user_id && pc_local_user_can_access( self::ACCESS_KEY ) && '1' === get_user_meta( $user_id, self::BIATHLON_META_KEY, true ) ) {
+			$race = $this->biathlon_note( new DateTimeImmutable( 'now', wp_timezone() ) );
+			if ( null !== $race ) {
+				$notes[] = $race;
+			}
+		}
+		return $notes;
+	}
+
+	/**
+	 * Counts down to the next race. Returns null when the listed season is over.
+	 *
+	 * @return array{id: string, title: string, content: string}|null
+	 */
+	public function biathlon_note( DateTimeImmutable $now ): ?array {
+		$zone = new DateTimeZone( 'Europe/Copenhagen' );
+		$schedule = require __DIR__ . '/biathlon-schedule.php';
+		foreach ( $schedule as list( $time, $venue ) ) {
+			$start = new DateTimeImmutable( $time, $zone );
+			if ( $start <= $now ) {
+				continue;
+			}
+			$days = (int) $now->setTimezone( $zone )->setTime( 0, 0 )->diff( $start->setTime( 0, 0 ) )->days;
+			if ( 0 === $days ) {
+				$countdown = __( 'skiskydning i dag', 'notater' );
+			} elseif ( 1 === $days ) {
+				$countdown = __( 'skiskydning i morgen', 'notater' );
+			} else {
+				$countdown = sprintf( __( '%d dage til skiskydning', 'notater' ), $days );
+			}
+			return array(
+				'id'      => 'biathlon-next',
+				'title'   => $start->format( 'j/n' ) . ' - ' . $countdown,
+				'content' => $this->biathlon_programme( $schedule, $venue, $start->format( 'o-W' ), $zone ),
+			);
+		}
+		return null;
+	}
+
+	/**
+	 * Lists every race at the venue in that week, grouped by day. The World Championships span two weeks.
+	 *
+	 * @param array<int, array{0: string, 1: string, 2: string}> $schedule All races.
+	 */
+	private function biathlon_programme( array $schedule, string $venue, string $week, DateTimeZone $zone ): string {
+		$weekdays = array( 1 => 'Mandag', 'Tirsdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lørdag', 'Søndag' );
+		$lines = array( $venue );
+		$day = '';
+		foreach ( $schedule as list( $time, $race_venue, $race ) ) {
+			$start = new DateTimeImmutable( $time, $zone );
+			if ( $venue !== $race_venue || $week !== $start->format( 'o-W' ) ) {
+				continue;
+			}
+			if ( $day !== $start->format( 'j/n' ) ) {
+				$day = $start->format( 'j/n' );
+				$lines[] = "\n" . $weekdays[ (int) $start->format( 'N' ) ] . ' ' . $day;
+			}
+			$lines[] = $start->format( 'H:i' ) . ' ' . $race;
+		}
+		$lines[] = "\n" . __( 'Tider kan ændres.', 'notater' );
+		return implode( "\n", $lines );
+	}
+
+	/**
+	 * A general tip which changes daily. The fixed id keeps the note where the user put it.
+	 *
+	 * @return array{id: string, title: string, content: string}
+	 */
+	private function savings_tip_note(): array {
+		$tips = array(
+			__( 'Skriv en indkøbsliste, og hold dig til den.', 'notater' ),
+			__( 'Gennemgå dine abonnementer, og opsig dem, du ikke bruger.', 'notater' ),
+			__( 'Sluk for standby med en stikdåse med afbryder.', 'notater' ),
+			__( 'Vask ved 30 grader, når tøjet tillader det.', 'notater' ),
+			__( 'Kig i køleskabet, før du handler, så du ikke køber dobbelt.', 'notater' ),
+			__( 'Vent et døgn, før du køber noget større, du ikke havde planlagt.', 'notater' ),
+			__( 'Sammenlign kilopriser og ikke kun pakkepriser.', 'notater' ),
+			__( 'Frys rester ned i stedet for at smide dem ud.', 'notater' ),
+			__( 'Skru en grad ned for varmen. Det kan mærkes på regningen.', 'notater' ),
+			__( 'Tag kortere brusebade.', 'notater' ),
+			__( 'Start først vaske- og opvaskemaskinen, når den er fyldt.', 'notater' ),
+			__( 'Tjek en gang om året, om din forsikring kan fås billigere.', 'notater' ),
+			__( 'Sæt et fast beløb til side, lige når pengene går ind.', 'notater' ),
+			__( 'Tør tøjet på snor i stedet for i tørretumbler.', 'notater' ),
+			__( 'Planlæg ugens aftensmad, før du handler.', 'notater' ),
+			__( 'Undgå at handle, når du er sulten.', 'notater' ),
+			__( 'Prøv butikkens egne mærker. De er ofte billigere.', 'notater' ),
+			__( 'Køb frugt og grønt, der er i sæson.', 'notater' ),
+			__( 'Lav dobbelt portion, og gem den ene til en anden dag.', 'notater' ),
+			__( 'Smør madpakke i stedet for at købe frokost ude.', 'notater' ),
+			__( 'Tag kaffe eller te med hjemmefra.', 'notater' ),
+			__( 'Fyld en vandflaske hjemme i stedet for at købe drikkevarer.', 'notater' ),
+			__( 'Brug resterne, før du køber nyt ind.', 'notater' ),
+			__( 'Se på datoen, og spis de varer først, der udløber først.', 'notater' ),
+			__( 'Læg låg på gryden, når du koger vand.', 'notater' ),
+			__( 'Kog kun den mængde vand, du skal bruge.', 'notater' ),
+			__( 'Afrim fryseren, når der er kommet is i den.', 'notater' ),
+			__( 'Sæt køleskabet til 5 grader og fryseren til minus 18.', 'notater' ),
+			__( 'Skift til LED-pærer, når de gamle går i stykker.', 'notater' ),
+			__( 'Sluk lyset, når du forlader rummet.', 'notater' ),
+			__( 'Luft ud med gennemtræk i kort tid i stedet for at have vinduet på klem.', 'notater' ),
+			__( 'Træk gardinerne for om aftenen for at holde på varmen.', 'notater' ),
+			__( 'Stil ikke møbler foran radiatoren.', 'notater' ),
+			__( 'Få repareret en dryppende vandhane eller et løbende toilet.', 'notater' ),
+			__( 'Rens filteret i tørretumbleren efter hver brug.', 'notater' ),
+			__( 'Dosér vaskemidlet efter pakkens anvisning, ikke på slump.', 'notater' ),
+			__( 'Tag cyklen eller gå på de korte ture.', 'notater' ),
+			__( 'Tjek dæktrykket. Korrekt tryk giver længere på literen eller opladningen.', 'notater' ),
+			__( 'Saml dine ærinder på én køretur.', 'notater' ),
+			__( 'Lån bøger og film på biblioteket.', 'notater' ),
+			__( 'Kig efter brugt, før du køber nyt.', 'notater' ),
+			__( 'Lån eller lej værktøj, du kun skal bruge én gang.', 'notater' ),
+			__( 'Sælg eller byt de ting, du ikke længere bruger.', 'notater' ),
+			__( 'Reparer tøj og ting, før du skifter dem ud.', 'notater' ),
+			__( 'Frameld reklamemails, der frister dig til at købe.', 'notater' ),
+			__( 'Tilmeld faste regninger til automatisk betaling, så du undgår rykkergebyrer.', 'notater' ),
+			__( 'Læg et budget for måneden, og følg op på det.', 'notater' ),
+			__( 'Betal dyr gæld af først.', 'notater' ),
+			__( 'Sæt lidt til side hver måned til uforudsete udgifter.', 'notater' ),
+			__( 'Køb julegaver og fødselsdagsgaver i god tid.', 'notater' ),
+		);
+		return array(
+			'id'      => 'savings-tip',
+			'title'   => __( 'Dagens sparetip', 'notater' ),
+			'content' => $tips[ (int) wp_date( 'z', time(), wp_timezone() ) % count( $tips ) ],
+		);
 	}
 
 	/**
@@ -267,7 +453,7 @@ class Notater_Board {
 		$today_key = wp_date( 'Y-m-d', time(), wp_timezone() );
 		$notes = array();
 		foreach ( $enabled as $slug => $location ) {
-			$cached = get_transient( 'notater_dmi_weather_v2_' . $slug . '_' . $today_key );
+			$cached = get_transient( 'notater_dmi_weather_v3_' . $slug . '_' . $today_key );
 			if ( is_array( $cached ) ) {
 				$notes[] = $cached;
 				continue;
@@ -287,14 +473,19 @@ class Notater_Board {
 				'https://opendataapi.dmi.dk/v1/forecastedr/collections/harmonie_dini_sf/position'
 			);
 			$response = wp_safe_remote_request( $url, array( 'timeout' => 15, 'redirection' => 0, 'limit_response_size' => 4194304 ) );
-			if ( is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response ) ) {
-				return new WP_Error( 'notater_weather_fetch', __( 'Dagens vejr kunne ikke hentes fra DMI.', 'notater' ), 503 );
-			}
-			$data = json_decode( wp_remote_retrieve_body( $response ), true );
+			$data = ! is_wp_error( $response ) && 200 === wp_remote_retrieve_response_code( $response ) ? json_decode( wp_remote_retrieve_body( $response ), true ) : null;
 			$ranges = isset( $data['ranges'] ) && is_array( $data['ranges'] ) ? $data['ranges'] : array();
 			$temperatures = isset( $ranges['temperature-2m']['values'] ) && is_array( $ranges['temperature-2m']['values'] ) ? array_values( array_filter( $ranges['temperature-2m']['values'], 'is_numeric' ) ) : array();
 			if ( empty( $temperatures ) ) {
-				return new WP_Error( 'notater_weather_invalid', __( 'DMI leverede ikke brugbare vejrdata.', 'notater' ), 503 );
+				// An error result would hide every live note on the board, so report it on this note instead.
+				$note = array(
+					'id'      => 'weather-' . $slug . '-' . $today_key,
+					'title'   => sprintf( __( '%1$s – dagens vejr', 'notater' ), $location['name'] ),
+					'content' => __( 'Vejret kunne ikke hentes fra DMI lige nu. Prøv igen om lidt.', 'notater' ),
+				);
+				set_transient( 'notater_dmi_weather_v3_' . $slug . '_' . $today_key, $note, 2 * MINUTE_IN_SECONDS );
+				$notes[] = $note;
+				continue;
 			}
 			$min_c = (int) round( min( $temperatures ) - 273.15 );
 			$max_c = (int) round( max( $temperatures ) - 273.15 );
@@ -307,7 +498,8 @@ class Notater_Board {
 				$content .= "\n" . sprintf( __( 'Mest skyet: %d%%', 'notater' ), min( 100, max( 0, $cloud ) ) );
 			}
 			if ( ! empty( $rain_values ) ) {
-				$content .= "\n" . sprintf( __( 'Maks. regn: %.1f mm/t', 'notater' ), max( $rain_values ) );
+				// DMI reports kg/m²/s, which is mm per second.
+				$content .= "\n" . sprintf( __( 'Maks. regn: %.1f mm/t', 'notater' ), max( $rain_values ) * HOUR_IN_SECONDS );
 			}
 			if ( ! empty( $gust_values ) ) {
 				$content .= "\n" . sprintf( __( 'Vindstød op til: %.1f m/s', 'notater' ), max( $gust_values ) );
@@ -318,7 +510,7 @@ class Notater_Board {
 				'title'   => sprintf( __( '%1$s – dagens vejr', 'notater' ), $location['name'] ),
 				'content' => $content,
 			);
-			set_transient( 'notater_dmi_weather_v2_' . $slug . '_' . $today_key, $note, 30 * MINUTE_IN_SECONDS );
+			set_transient( 'notater_dmi_weather_v3_' . $slug . '_' . $today_key, $note, 30 * MINUTE_IN_SECONDS );
 			$notes[] = $note;
 		}
 		return $notes;
@@ -790,7 +982,7 @@ class Notater_Board {
 			return $this->render_help();
 		}
 		if ( 'settings' === $view ) {
-			return $this->render_weather_settings();
+			return $this->render_subscriptions();
 		}
 		wp_enqueue_script( 'notater-board', NOTATER_PLUGIN_URL . 'assets/js/notater.js', array(), NOTATER_VERSION, true );
 

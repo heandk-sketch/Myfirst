@@ -22,6 +22,41 @@ class PC_Plugin_Controller_Notes {
 	}
 
 	/**
+	 * Saves whether the current local user subscribes to an automatic note.
+	 */
+	public static function set_subscription( string $key, bool $enabled ): void {
+		$user_id = pc_get_local_access_user_id();
+		if ( $user_id <= 0 || '' === $key || sanitize_key( $key ) !== $key ) {
+			return;
+		}
+		if ( $enabled ) {
+			update_user_meta( $user_id, 'pc_note_subscription_' . $key, '1' );
+		} else {
+			delete_user_meta( $user_id, 'pc_note_subscription_' . $key );
+		}
+	}
+
+	public static function has_subscription( string $key ): bool {
+		$user_id = pc_get_local_access_user_id();
+		return $user_id > 0 && '1' === get_user_meta( $user_id, 'pc_note_subscription_' . $key, true );
+	}
+
+	/**
+	 * Saves a choice about the current local user's automatic notes.
+	 */
+	public static function set_preference( string $key, string $value ): void {
+		$user_id = pc_get_local_access_user_id();
+		if ( $user_id > 0 && '' !== $key && sanitize_key( $key ) === $key ) {
+			update_user_meta( $user_id, 'pc_note_preference_' . $key, $value );
+		}
+	}
+
+	public static function get_preference( string $key ): string {
+		$user_id = pc_get_local_access_user_id();
+		return $user_id > 0 ? (string) get_user_meta( $user_id, 'pc_note_preference_' . $key, true ) : '';
+	}
+
+	/**
 	 * @return array{notes: array<string, array{title: string, content: string, source: string}>, errors: array<int, string>}
 	 */
 	public static function get_notes(): array {
