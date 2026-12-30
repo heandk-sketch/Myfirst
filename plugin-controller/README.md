@@ -76,6 +76,20 @@ Nye og ændrede lokale adgangskoder skal indeholde mindst 15 tegn og højst 4096
 
 Hver bruger kan tildeles adgang til bestemte plugins under **Plugin access**. Plugins registrerer sig med `pc_register_access_plugin( 'slug', 'Titel', 'plugin_shortcode' )` (fx fra `plugins_loaded` med prioritet 20) og tjekker adgang med `pc_local_user_can_access( 'slug' )`. Brugere har som standard ikke adgang til nogen plugins, før en administrator har valgt dem.
 
+## Levende notater fra apps
+
+Et plugin kan registrere en kilde med `pc_register_note_provider( $slug, $label,
+$callback )`, hvor slug er pluginets adgangsnøgle. Callbacken returnerer en
+liste med `id`, `title` og `content` som strenge eller `WP_Error` ved fejl.
+ID skal være stabilt og entydigt inden for kilden. Controlleren kalder kun kilder,
+som den aktuelle lokale bruger har adgang til; kilden skal selv kontrollere
+eventuelle yderligere rettigheder, før den henter data.
+
+En tavle kan kalde `pc_get_live_notes()`, som returnerer `notes` med pseudonyme
+nøgler og `errors` med fejlmeddelelser. Tavlen skal selv kontrollere brugerens
+adgang til tavlen og escape indholdet. Notaterne hentes ved hver visning og lagres
+ikke af controlleren. Kilderne virker også, når en tavle ikke er installeret.
+
 ## Fælles app-launcher
 
 Opret én WordPress-side med shortcode `[plugin_controller_apps]`. Den lokale
@@ -176,5 +190,7 @@ pc_register_pwa(
 Hver side udskriver kun ét manifest og én service worker: den for den app, hvis shortcode ligger på siden, eller den valgte app på en side med `[plugin_controller_apps]`. Med pæne permalinks får installerbare apps i launcheren hver sin adresse under `/pc-app/` og hvert sit scope. Den gamle adresse med `pc_app` og appens hidtidige manifest-id virker fortsat. Andre PWA-plugins' hooks fjernes på siden (filteret `pc_pwa_conflicting_hooks` styrer listen; GolfScore er med som standard).
 
 Separate app-scopes kræver pæne permalinks og en webserver, der sender ukendte stier videre til WordPress. Med almindelige query-permalinks bruges de hidtidige launcheradresser; her kan Android stadig opfatte apps som allerede installeret.
+
+Plugin Controller viser en advarsel i WordPress-admin, hvis hjemmesidens eller WordPress' adresse ikke bruger HTTPS, eller hvis den aktuelle forbindelse ikke registreres som sikker. PWA-funktioner og sikre login-cookies kræver korrekt HTTPS-konfiguration.
 
 Tidligere installerede Android-apps kan beholde deres gamle, bredere scope, indtil Chrome har opdateret dem. Hvis Julequiz tidligere er installeret med scope for hele webstedet og blokerer andre apps, kan den afinstalleres og geninstalleres fra sin nye launcheradresse efter opdateringen. Tjek først, at eventuelle data, der kun er gemt på enheden, er sikkerhedskopieret.

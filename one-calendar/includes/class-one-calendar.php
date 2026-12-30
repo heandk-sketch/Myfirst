@@ -21,6 +21,9 @@ class CM_Calendar {
 			'512' => plugins_url( 'assets/images/icon-512.png', CM_PLUGIN_FILE ),
 		);
 		pc_register_access_plugin( self::ACCESS_KEY, __( 'Kalender', 'controller-calendar' ), 'controller_calendar', $icons, CM_PLUGIN_FILE );
+		if ( ! function_exists( 'pc_register_note_provider' ) || ! pc_register_note_provider( self::ACCESS_KEY, __( 'Kalender', 'controller-calendar' ), array( $this, 'live_notes' ) ) ) {
+			add_action( 'admin_notices', array( $this, 'notes_notice' ) );
+		}
 		if ( ! function_exists( 'pc_register_pwa' ) || ! pc_register_pwa(
 			array(
 				'slug' => self::ACCESS_KEY,
@@ -65,6 +68,12 @@ class CM_Calendar {
 		}
 	}
 
+	public function notes_notice(): void {
+		if ( current_user_can( 'manage_options' ) ) {
+			echo '<div class="notice notice-error"><p>' . esc_html__( 'Kalendernotater kunne ikke aktiveres. Kontrollér eller opdatér Plugin Controller.', 'controller-calendar' ) . '</p></div>';
+		}
+	}
+
 	/**
 	 * Identifies the configured account without exposing credentials.
 	 */
@@ -79,6 +88,68 @@ class CM_Calendar {
 			return hash( 'sha256', $account['id'] . "\0" . $account['email'] . "\0" . $account['url'] );
 		}
 		return hash( 'sha256', $account['email'] . "\0" . $account['url'] );
+	}
+
+	/**
+	 * Supplies one live note per upcoming calendar occurrence.
+	 *
+	 * @return array<int, array{id: string, title: string, content: string}>|WP_Error
+	 */
+	public function live_notes(): array|WP_Error {
+		if ( ! pc_get_local_access_user_id() || ! pc_local_user_can_access( self::ACCESS_KEY ) ) {
+			return array();
+		}
+		if ( ! is_ssl() ) {
+			return new WP_Error( 'cm_notes_https', __( 'HTTPS er påkrævet for at vise kalendernotater.', 'controller-calendar' ) );
+		}
+		$account = get_option( self::ACCOUNT_OPTION, false );
+		$access = pc_get_local_access_plugin_data( self::ACCESS_KEY );
+		$account_id = self::account_id( $account );
+		if ( '' === $account_id || ! is_array( $access ) || ! isset( $access['account_id'] ) || ! is_string( $access['account_id'] ) || ! hash_equals( $account_id, $access['account_id'] ) ) {
+			return new WP_Error( 'cm_notes_account', __( 'Kalendernotater kræver, at en administrator vælger din kalenderkonto under Lokal adgang.', 'controller-calendar' ) );
+		}
+		if ( ! is_readable( CM_PLUGIN_DIR . 'vendor/autoload.php' ) ) {
+			return new WP_Error( 'cm_notes_dependencies', __( 'Kalenderens afhængigheder mangler. Bed en administrator om at installere dem.', 'controller-calendar' ) );
+		}
+		require_once CM_PLUGIN_DIR . 'vendor/autoload.php';
+		try {
+			$now = new DateTimeImmutable( 'now', wp_timezone() );
+			$start = $now->setTime( 0, 0 );
+			$end = $start->modify( '+7 days' );
+			$utc = new DateTimeZone( 'UTC' );
+			$events = self::events( self::fetch_calendar( $account, $start->setTimezone( $utc ), $end->setTimezone( $utc ) ), $start, $end );
+			$notes = array();
+			foreach ( $events as $event ) {
+				if ( $event['end'] <= $now || $event['start'] >= $end ) {
+					continue;
+				}
+				$event_start = $event['start']->setTimezone( wp_timezone() );
+				$event_end = $event['end']->setTimezone( wp_timezone() );
+				if ( $event['all_day'] ) {
+					$event_end = $event_end->modify( '-1 day' );
+				}
+				$format = $event['all_day'] ? get_option( 'date_format' ) : get_option( 'date_format' ) . ' H:i';
+				$content = sprintf(
+					/* translators: 1: start date and time, 2: end date and time. */
+					__( 'Start: %1$s
+Slut: %2$s', 'controller-calendar' ),
+					wp_date( $format, $event_start->getTimestamp(), wp_timezone() ),
+					wp_date( $format, $event_end->getTimestamp(), wp_timezone() )
+				);
+				if ( '' !== trim( $event['place'] ) ) {
+					$content .= "\n" . sprintf( __( 'Sted: %s', 'controller-calendar' ), $event['place'] );
+				}
+				$notes[] = array(
+					'id'      => hash( 'sha256', $account_id . "\0" . $event['url'] . "\0" . $event['uid'] . "\0" . $event['start']->format( 'U' ) ),
+					'title'   => $event_start->format( 'j/n' ) . ' - ' . $event['title'],
+					'content' => $content,
+				);
+			}
+			return $notes;
+		} catch ( Throwable $exception ) {
+			error_log( 'Controller Calendar: calendar notes access failed.' );
+			return new WP_Error( 'cm_notes_fetch', __( 'Kalendernotaterne kunne ikke hentes. Prøv igen senere.', 'controller-calendar' ) );
+		}
 	}
 
 	/**

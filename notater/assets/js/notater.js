@@ -620,7 +620,7 @@
 						removeNote();
 					} else {
 						applyPosition( note );
-						liveStatus.textContent = deleteSettings.dataset.deleteLocked;
+						liveStatus.textContent = note.dataset.notaterLive ? deleteSettings.dataset.deleteLive : deleteSettings.dataset.deleteLocked;
 						if ( layoutNeedsRefresh ) {
 							reconcileLayout();
 						}

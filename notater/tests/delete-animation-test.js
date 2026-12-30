@@ -59,14 +59,14 @@ function createBoard( response, reducedMotion = false, withTrash = false, option
 	const requests = [];
 	const windowListeners = {};
 	let reloaded = false;
-	settings.dataset = { ajaxUrl: '/ajax', deleted: 'Slettet', empty: 'Tom', uncertain: 'Kontrollér', lifted: 'Løftet', cancelled: 'Annulleret', moveNonce: 'move-nonce', moveReady: 'Flyt', moveSaved: 'Gemt', moveUncertain: 'Usikker placering', moveNoSpace: 'Ingen plads', moveBusy: 'Vent', deleteLocked: 'Låst' };
+	settings.dataset = { ajaxUrl: '/ajax', deleted: 'Slettet', empty: 'Tom', uncertain: 'Kontrollér', lifted: 'Løftet', cancelled: 'Annulleret', moveNonce: 'move-nonce', moveReady: 'Flyt', moveSaved: 'Gemt', moveUncertain: 'Usikker placering', moveNoSpace: 'Ingen plads', moveBusy: 'Vent', deleteLocked: 'Låst', deleteLive: 'Automatisk' };
 	trash.children.span = icon;
 	note.children = { '.notater-note__move': moveButton };
 	if ( ! options.locked ) {
 		note.children[ '.notater-note__delete' ] = form;
 		note.children[ '.notater-note__drag' ] = handle;
 	}
-	note.dataset = { notaterId: '7', layer: options.layer || '0', ...options.position };
+	note.dataset = { notaterId: options.id || '7', layer: options.layer || '0', ...( options.live ? { notaterLive: '1' } : {} ), ...options.position };
 	note.offsetLeft = 20;
 	note.offsetTop = 40;
 	note.offsetWidth = 100;
@@ -477,5 +477,22 @@ test( 'a locked note can move but cannot be dropped into the bin by another user
 	board.note.listeners.pointermove( { pointerId: 2, clientX: 100, clientY: 120 } );
 	board.note.listeners.pointerup( { pointerId: 2 } );
 	await new Promise( setImmediate );
+	assert.equal( board.requests[ 0 ].action, 'notater_move' );
+} );
+
+test( 'a live calendar note moves but cannot be deleted', async () => {
+	const id = 'e' + 'a'.repeat( 64 );
+	const board = createBoard( { success: true }, false, false, { locked: true, live: true, id } );
+	const target = { setPointerCapture() {} };
+	board.note.listeners.pointerdown( { isPrimary: true, pointerType: 'touch', pointerId: 1, clientX: 30, clientY: 50, target } );
+	board.note.listeners.pointermove( { pointerId: 1, clientX: 210, clientY: 310 } );
+	board.note.listeners.pointerup( { pointerId: 1 } );
+	assert.equal( board.requests.length, 0 );
+	assert.equal( board.status.textContent, 'Automatisk' );
+	board.note.listeners.pointerdown( { isPrimary: true, pointerType: 'touch', pointerId: 2, clientX: 30, clientY: 50, target } );
+	board.note.listeners.pointermove( { pointerId: 2, clientX: 100, clientY: 120 } );
+	board.note.listeners.pointerup( { pointerId: 2 } );
+	await new Promise( setImmediate );
+	assert.equal( JSON.parse( board.requests[ 0 ].notater_positions )[ 0 ].id, id );
 	assert.equal( board.requests[ 0 ].action, 'notater_move' );
 } );

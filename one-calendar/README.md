@@ -34,6 +34,14 @@ holder den valgte begivenhed synlig.
 Kør `composer test` i pluginmappen. Testkommandoen kræver Node.js 18 eller nyere samt
 PHP-afhængighederne og kontrollerer både kalenderens visning og rulning til dags dato.
 
+## Notater på tavlen
+
+Med Plugin Controller 1.0.9 og Notater aktive vises kommende kalenderbegivenheder
+automatisk som individuelle sedler for brugere med adgang til begge apps og den
+valgte kalenderkonto. Tavlen viser de næste syv kalenderdage inklusive i dag.
+Sedlerne følger kalenderen, kan flyttes fælles og forsvinder, når begivenheden
+er afsluttet. Se Notaters vejledning for detaljer om placeringer og caching.
+
 ## Installér på Android
 
 Åbn Kalender fra Plugin Controllers appstarter i Chrome på HTTPS-webstedet. Åbn

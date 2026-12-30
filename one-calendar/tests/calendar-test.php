@@ -233,7 +233,7 @@ cm_test_assert( 'recurring' === $events[0]['uid'] && 'recurring' === $events[2][
 $end_of_day = $events_method->invoke( null, array( $ics ), new DateTimeImmutable( '2026-03-30T22:30:00Z' ), new DateTimeImmutable( '2026-03-31T23:00:00Z' ) );
 cm_test_assert( ! in_array( 'All day', array_column( $end_of_day, 'title' ), true ), 'Ended all-day events must respect the local timezone.' );
 
-$future = ( new DateTimeImmutable( 'now', new DateTimeZone( 'UTC' ) ) )->modify( '+1 day' );
+$future = ( new DateTimeImmutable( 'tomorrow', wp_timezone() ) )->setTime( 0, 30 )->setTimezone( new DateTimeZone( 'UTC' ) );
 $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\nBEGIN:VEVENT\r\nUID:test\r\nDTSTART:" . $future->format( 'Ymd\THis\Z' ) . "\r\nDTEND:" . $future->modify( '+1 hour' )->format( 'Ymd\THis\Z' ) . "\r\nSUMMARY:<script>Event</script>\r\nLOCATION:<script>Place</script>\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
 $cm_test_xml = '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:propstat><d:prop><c:calendar-data>' . htmlspecialchars( $ics, ENT_XML1, 'UTF-8' ) . '</c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>';
 $_GET = array( 'cm_month' => $future->setTimezone( wp_timezone() )->format( 'Y-m' ) );
@@ -246,6 +246,45 @@ $html = $calendar->render_calendar();
 cm_test_assert( str_contains( $html, '&lt;script&gt;Event&lt;/script&gt;' ) && str_contains( $html, '&lt;script&gt;Place&lt;/script&gt;' ) && ! str_contains( $html, '<script>' ), 'Calendar data must be escaped.' );
 cm_test_assert( $url === $cm_test_requests[0][0] && 'REPORT' === $cm_test_requests[0][1]['method'] && 0 === $cm_test_requests[0][1]['redirection'], 'Calendar fetch must use read-only REPORT without redirects.' );
 
+$cm_test_requests = array();
+$live = $calendar->live_notes();
+$live_prefix = $future->setTimezone( wp_timezone() )->format( 'j/n' ) . ' - ';
+cm_test_assert( 1 === count( $live ) && $live_prefix . '<script>Event</script>' === $live[0]['title'] && str_contains( $live[0]['content'], '<script>Place</script>' ), 'A timed event note title must start with its local start date.' );
+$live_id = $live[0]['id'];
+$cm_test_access = false;
+$cm_test_requests = array();
+cm_test_assert( array() === $calendar->live_notes() && empty( $cm_test_requests ), 'A user without calendar access must not fetch live notes.' );
+$cm_test_access = true;
+$cm_test_selections[1] = array( 'account_id' => 'invalid' );
+cm_test_assert( is_wp_error( $calendar->live_notes() ) && empty( $cm_test_requests ), 'The selected calendar must be checked before fetching live notes.' );
+$cm_test_selections[1] = array( 'account_id' => $account_id );
+$cm_test_ssl = false;
+cm_test_assert( is_wp_error( $calendar->live_notes() ) && empty( $cm_test_requests ), 'Live calendar notes require HTTPS.' );
+$cm_test_ssl = true;
+cm_test_assert( $live_id === $calendar->live_notes()[0]['id'], 'A calendar occurrence must keep the same note identity across requests.' );
+$original_xml = $cm_test_xml;
+$cm_test_xml = str_replace( 'Event', 'Changed event', $original_xml );
+$changed_live = $calendar->live_notes();
+cm_test_assert( $live_id === $changed_live[0]['id'] && $live_prefix . '<script>Changed event</script>' === $changed_live[0]['title'], 'Editing an event must refresh its note without losing the position identity.' );
+$cm_test_status = 500;
+cm_test_assert( is_wp_error( $calendar->live_notes() ), 'Calendar connection errors must not be presented as an empty list.' );
+unset( $cm_test_status );
+$today = ( new DateTimeImmutable( 'now', wp_timezone() ) )->setTime( 0, 0 );
+$live_ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\n"
+	. "BEGIN:VEVENT\r\nUID:ongoing\r\nDTSTART;VALUE=DATE:" . $today->modify( '-1 day' )->format( 'Ymd' ) . "\r\nDTEND;VALUE=DATE:" . $today->modify( '+1 day' )->format( 'Ymd' ) . "\r\nSUMMARY:Ongoing\r\nEND:VEVENT\r\n"
+	. "BEGIN:VEVENT\r\nUID:today\r\nDTSTART;VALUE=DATE:" . $today->format( 'Ymd' ) . "\r\nDTEND;VALUE=DATE:" . $today->modify( '+1 day' )->format( 'Ymd' ) . "\r\nSUMMARY:Today\r\nEND:VEVENT\r\n"
+	. "BEGIN:VEVENT\r\nUID:repeat\r\nDTSTART;VALUE=DATE:" . $today->modify( '+1 day' )->format( 'Ymd' ) . "\r\nDTEND;VALUE=DATE:" . $today->modify( '+2 days' )->format( 'Ymd' ) . "\r\nRRULE:FREQ=DAILY;COUNT=2\r\nSUMMARY:Repeat\r\nEND:VEVENT\r\n"
+	. "BEGIN:VEVENT\r\nUID:past\r\nDTSTART;VALUE=DATE:" . $today->modify( '-1 day' )->format( 'Ymd' ) . "\r\nDTEND;VALUE=DATE:" . $today->format( 'Ymd' ) . "\r\nSUMMARY:Past\r\nEND:VEVENT\r\n"
+	. "BEGIN:VEVENT\r\nUID:outside\r\nDTSTART;VALUE=DATE:" . $today->modify( '+7 days' )->format( 'Ymd' ) . "\r\nDTEND;VALUE=DATE:" . $today->modify( '+8 days' )->format( 'Ymd' ) . "\r\nSUMMARY:Outside\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+$cm_test_xml = '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:propstat><d:prop><c:calendar-data>' . htmlspecialchars( $live_ics, ENT_XML1, 'UTF-8' ) . '</c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>';
+$live = $calendar->live_notes();
+cm_test_assert( array(
+	$today->modify( '-1 day' )->format( 'j/n' ) . ' - Ongoing',
+	$today->format( 'j/n' ) . ' - Today',
+	$today->modify( '+1 day' )->format( 'j/n' ) . ' - Repeat',
+	$today->modify( '+2 days' )->format( 'j/n' ) . ' - Repeat',
+) === array_column( $live, 'title' ) && 4 === count( array_unique( array_column( $live, 'id' ) ) ), 'Ongoing, all-day and recurring notes must show each occurrence start date.' );
+$cm_test_xml = $original_xml;
 $cm_test_requests = array();
 $saved_xml = $cm_test_xml;
 $_GET = array();

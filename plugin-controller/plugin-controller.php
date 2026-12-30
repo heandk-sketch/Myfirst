@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Plugin Controller
  * Description:       Fælles admin-menu og indstillings-API til WordPress-plugins.
- * Version:           1.0.8
+ * Version:           1.0.9
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * Author:            Plugin Controller
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PC_PLUGIN_VERSION', '1.0.8' );
+define( 'PC_PLUGIN_VERSION', '1.0.9' );
 define( 'PC_PLUGIN_FILE', __FILE__ );
 define( 'PC_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PC_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -25,6 +25,28 @@ define( 'PC_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 require_once PC_PLUGIN_DIR . 'includes/class-plugin-controller.php';
 require_once PC_PLUGIN_DIR . 'includes/class-plugin-controller-access.php';
 require_once PC_PLUGIN_DIR . 'includes/class-plugin-controller-pwa.php';
+require_once PC_PLUGIN_DIR . 'includes/class-plugin-controller-notes.php';
+
+/**
+ * Registers a source of live notes. The slug is the source's local-access key.
+ *
+ * @param string   $slug Local-access key.
+ * @param string   $label Source label shown on the board.
+ * @param callable $callback Returns notes with id, title and content, or WP_Error.
+ * @return bool
+ */
+function pc_register_note_provider( string $slug, string $label, callable $callback ): bool {
+	return PC_Plugin_Controller_Notes::register( $slug, $label, $callback );
+}
+
+/**
+ * Returns live notes the current local user is allowed to see, and any errors.
+ *
+ * @return array{notes: array, errors: array}
+ */
+function pc_get_live_notes(): array {
+	return PC_Plugin_Controller_Notes::get_notes();
+}
 
 /**
  * Registers an app that can be installed on a phone, without clashing with other apps.

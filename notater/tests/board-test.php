@@ -32,11 +32,14 @@ class Notater_Test_DB {
 	public bool $has_position = false;
 	public bool $has_layer = false;
 	public bool $fail_delete = false;
+	public bool $fail_live_update = false;
 	public ?int $fail_position_id = null;
 	public string $engine = 'InnoDB';
 	private ?array $transaction_notes = null;
+	private ?array $transaction_live_positions = null;
 	public int $insert_id = 0;
 	public array $notes = array();
+	public array $live_positions = array();
 
 	public function get_charset_collate(): string { return ''; }
 	public function get_row( string $sql, string $format ): ?array {
@@ -52,6 +55,9 @@ class Notater_Test_DB {
 		return $sql;
 	}
 	public function get_var( string $sql ): ?string {
+		if ( str_contains( $sql, 'notater_live_positions' ) && str_contains( $sql, "'note_key'" ) ) {
+			return $this->has_position ? 'note_key' : null;
+		}
 		if ( preg_match( '/SELECT id FROM .* WHERE id = (\d+) AND deleted_at IS NULL AND position_x = (\d+) AND position_y = (\d+)/', $sql, $matches ) ) {
 			$this->last_error = $this->fail_read ? 'read failed' : '';
 			foreach ( $this->notes as $note ) {
@@ -83,6 +89,13 @@ class Notater_Test_DB {
 		if ( $this->fail_insert ) {
 			return false;
 		}
+		if ( str_ends_with( $table, 'notater_live_positions' ) ) {
+			if ( isset( $this->live_positions[ $data['note_key'] ] ) ) {
+				return false;
+			}
+			$this->live_positions[ $data['note_key'] ] = $data;
+			return 1;
+		}
 		$data['id'] = count( $this->notes ) + 1;
 		$data['deleted_at'] = null;
 		$data['position_x'] = null;
@@ -98,6 +111,8 @@ class Notater_Test_DB {
 			if ( null !== $this->transaction_notes ) {
 				$this->notes = $this->transaction_notes;
 				$this->transaction_notes = null;
+				$this->live_positions = $this->transaction_live_positions;
+				$this->transaction_live_positions = null;
 			}
 			return 0;
 		}
@@ -106,11 +121,29 @@ class Notater_Test_DB {
 		}
 		if ( 'START TRANSACTION' === $sql ) {
 			$this->transaction_notes = $this->notes;
+			$this->transaction_live_positions = $this->live_positions;
 			return 0;
 		}
 		if ( 'COMMIT' === $sql ) {
 			$this->transaction_notes = null;
+			$this->transaction_live_positions = null;
 			return 0;
+		}
+		if ( str_starts_with( $sql, 'INSERT INTO `wp_notater_live_positions`' ) && str_contains( $sql, "'__notater_layout_lock__'" ) ) {
+			return 1;
+		}
+		if ( preg_match( "/UPDATE `wp_notater_live_positions` SET position_x = (\\d+), position_y = (\\d+), layer_order = (\\d+) WHERE note_key = '([a-f0-9]+)'/", $sql, $matches ) ) {
+			if ( $this->fail_live_update ) {
+				return false;
+			}
+			$this->live_positions[ $matches[4] ]['position_x'] = (int) $matches[1];
+			$this->live_positions[ $matches[4] ]['position_y'] = (int) $matches[2];
+			$this->live_positions[ $matches[4] ]['layer_order'] = (int) $matches[3];
+			return 1;
+		}
+		if ( preg_match( "/UPDATE `wp_notater_live_positions` SET layer_order = (\\d+) WHERE note_key = '([a-f0-9]+)'/", $sql, $matches ) ) {
+			$this->live_positions[ $matches[2] ]['layer_order'] = (int) $matches[1];
+			return 1;
 		}
 		if ( preg_match( "/DELETE FROM .* WHERE deleted_at IS NOT NULL AND deleted_at <= '([^']+)'/", $sql, $matches ) ) {
 			$before = count( $this->notes );
@@ -175,6 +208,10 @@ class Notater_Test_DB {
 		if ( $this->fail_read ) {
 			return null;
 		}
+		if ( str_contains( $sql, 'FROM `wp_notater_live_positions`' ) ) {
+			preg_match_all( "/'([a-f0-9]{64})'/", $sql, $matches );
+			return array_values( array_intersect_key( $this->live_positions, array_flip( $matches[1] ) ) );
+		}
 		if ( preg_match( "/WHERE deleted_at > '([^']+)'/", $sql, $matches ) ) {
 			return array_values( array_filter( array_reverse( $this->notes ), static fn( $note ) => null !== $note['deleted_at'] && $note['deleted_at'] > $matches[1] ) );
 		}
@@ -191,6 +228,7 @@ $notater_test_access = true;
 $notater_test_options = array();
 $notater_test_hooks = array();
 $notater_test_ajax = false;
+$notater_test_live = array( 'notes' => array(), 'errors' => array() );
 function dbDelta( string $sql ): void {
 	global $wpdb;
 	if ( $wpdb->fail_upgrade ) {
@@ -217,6 +255,7 @@ function add_shortcode( string $name, mixed $callback ): void {}
 function pc_register_access_plugin( mixed ...$args ): bool { return true; }
 function pc_get_local_access_user_id(): int { return $GLOBALS['notater_test_user']; }
 function pc_local_user_can_access( string $slug ): bool { return 'notater' === $slug && $GLOBALS['notater_test_access']; }
+function pc_get_live_notes(): array { return $GLOBALS['notater_test_live']; }
 function pc_render_local_access_form(): string { return 'login form'; }
 function wp_doing_ajax(): bool { return $GLOBALS['notater_test_ajax']; }
 function is_wp_error( mixed $value ): bool { return $value instanceof WP_Error; }
@@ -350,7 +389,7 @@ $wpdb->fail_upgrade = true;
 notater_test_assert( false === get_option( 'notater_db_version' ) && in_array( 'admin_notices', $notater_test_hooks, true ), 'A failed upgrade must be reported and remain retryable.' );
 $wpdb->fail_upgrade = false;
 ( new Notater_Board() )->init();
-notater_test_assert( '6' === get_option( 'notater_db_version' ) && 'En gammel seddel' === $wpdb->notes[0]['content'] && 0 === $wpdb->notes[0]['is_locked'] && null === $wpdb->notes[0]['deleted_at'] && null === $wpdb->notes[0]['position_x'] && null === $wpdb->notes[0]['position_y'] && 0 === $wpdb->notes[0]['layer_order'], 'The schema upgrade must preserve existing notes without changing their order.' );
+notater_test_assert( '7' === get_option( 'notater_db_version' ) && 'En gammel seddel' === $wpdb->notes[0]['content'] && 0 === $wpdb->notes[0]['is_locked'] && null === $wpdb->notes[0]['deleted_at'] && null === $wpdb->notes[0]['position_x'] && null === $wpdb->notes[0]['position_y'] && 0 === $wpdb->notes[0]['layer_order'], 'The schema upgrade must preserve existing notes without changing their order.' );
 notater_test_assert( in_array( 'wp_ajax_notater_create', $notater_test_hooks, true ) && in_array( 'wp_ajax_nopriv_notater_create', $notater_test_hooks, true ), 'Local users must be able to submit whether or not they are logged in to WordPress.' );
 $legacy = ( new Notater_Board() )->render();
 notater_test_assert( str_contains( $legacy, '>Ældre notat</h3>' ) && str_contains( $legacy, '>En gammel seddel</p>' ), 'Legacy content must remain available under a generic title.' );
@@ -578,5 +617,45 @@ $count_before_cleanup = count( $wpdb->notes );
 $response = notater_test_trash_request( 'list', array( 'notater_trash_nonce' => 'nonce-notater_trash_1' ) );
 notater_test_assert( $response->success && $count_before_cleanup - 1 === count( $wpdb->notes ), 'Opening the trash must permanently remove expired notes.' );
 notater_test_assert( null === $wpdb->notes[0]['deleted_at'], 'Cleanup must preserve active notes.' );
+
+$live_key = str_repeat( 'a', 64 );
+$notater_test_live['notes'] = array(
+	$live_key => array( 'title' => '<Aftale>', 'content' => "Start: i morgen\nSted: hjemme", 'source' => 'Kalender' ),
+);
+$rendered = ( new Notater_Board() )->render();
+notater_test_assert( str_contains( $rendered, '&lt;Aftale&gt;' ) && str_contains( $rendered, 'data-notater-live="1"' ) && str_contains( $rendered, '>Kalender</p>' ), 'Live notes must be escaped and identify their source.' );
+$live_article = substr( $rendered, strpos( $rendered, 'data-notater-id="e' . $live_key ), strpos( $rendered, '</article>', strpos( $rendered, 'data-notater-id="e' . $live_key ) ) - strpos( $rendered, 'data-notater-id="e' . $live_key ) );
+notater_test_assert( str_contains( $live_article, 'notater-note__move' ) && ! str_contains( $live_article, 'notater-note__delete' ), 'A live note must be movable but not deletable.' );
+$move = notater_test_move_data( array( '1' => array( 2500, 100 ) ), 1 );
+$items = json_decode( $move['notater_positions'], true );
+$items[] = array( 'id' => 'e' . $live_key, 'old_x' => null, 'old_y' => null, 'x' => 5000, 'y' => 300, 'old_layer' => 0, 'layer' => 2 );
+$move['notater_positions'] = json_encode( $items );
+$response = notater_test_ajax_move( $move );
+notater_test_assert( $response->success && 5000 === $wpdb->live_positions[ $live_key ]['position_x'] && 2500 === $wpdb->notes[0]['position_x'], 'Live and saved positions must be committed together.' );
+$rendered = ( new Notater_Board() )->render();
+notater_test_assert( str_contains( $rendered, 'data-position-x="5000" data-position-y="300"' ), 'The saved live position must be shared on reload.' );
+$notater_test_user = 2;
+$second_move = notater_test_move_data( array( '1' => array( 4000, 200 ) ), 2 );
+$second_items = json_decode( $second_move['notater_positions'], true );
+$second_items[] = array( 'id' => 'e' . $live_key, 'old_x' => 5000, 'old_y' => 300, 'x' => 6000, 'y' => 400, 'old_layer' => 2, 'layer' => 3 );
+$second_move['notater_positions'] = json_encode( $second_items );
+$wpdb->fail_live_update = true;
+$response = notater_test_ajax_move( $second_move );
+notater_test_assert( ! $response->success && 2500 === $wpdb->notes[0]['position_x'] && 5000 === $wpdb->live_positions[ $live_key ]['position_x'], 'A failed live position update must roll back saved-note positions.' );
+$wpdb->fail_live_update = false;
+$response = notater_test_ajax_move( $second_move );
+notater_test_assert( $response->success && 6000 === $wpdb->live_positions[ $live_key ]['position_x'], 'Another authorized user must be able to update the same live position.' );
+$notater_test_user = 1;
+$response = notater_test_ajax_move( $move );
+notater_test_assert( ! $response->success && 409 === $response->status, 'A stale live position must conflict.' );
+$notater_test_live['notes'] = array();
+$response = notater_test_ajax_move( $move );
+notater_test_assert( ! $response->success && 409 === $response->status, 'An unavailable live note cannot be moved using a stale request.' );
+$response = notater_test_ajax_delete( array( 'notater_id' => 'e' . $live_key, 'notater_delete_nonce' => 'nonce-notater_delete_1' ) );
+notater_test_assert( ! $response->success && 400 === $response->status, 'Live notes cannot be deleted through the saved-note endpoint.' );
+$notater_test_live['errors'] = array( 'Kalenderen er utilgængelig.' );
+notater_test_assert( str_contains( ( new Notater_Board() )->render(), 'Kalenderen er utilgængelig.' ), 'Live source errors must be visible.' );
+$response = notater_test_ajax_move( notater_test_move_data( array(), 1 ) );
+notater_test_assert( ! $response->success && 503 === $response->status, 'Movement must not discard unavailable live notes.' );
 
 echo "Notater board tests passed.\n";

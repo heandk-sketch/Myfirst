@@ -42,6 +42,7 @@ class PC_Plugin_Controller {
 	 */
 	public function init(): void {
 		add_action( 'admin_notices', array( $this, 'display_activation_notice' ) );
+		add_action( 'admin_notices', array( $this, 'display_https_notice' ) );
 		add_action( 'admin_menu', array( $this, 'register_admin_menu' ), 99 );
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
 	}
@@ -407,6 +408,28 @@ class PC_Plugin_Controller {
 		?>
 		<div class="notice notice-success is-dismissible">
 			<p><?php esc_html_e( 'Plugin Controller er aktiveret og klar til tilpasning.', 'plugin-controller' ); ?></p>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Warns administrators when WordPress or the site URL is not using HTTPS.
+	 *
+	 * @return void
+	 */
+	public function display_https_notice(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+
+		$home_scheme = wp_parse_url( home_url( '/' ), PHP_URL_SCHEME );
+		$site_scheme = wp_parse_url( site_url( '/' ), PHP_URL_SCHEME );
+		if ( is_ssl() && 'https' === $home_scheme && 'https' === $site_scheme ) {
+			return;
+		}
+		?>
+		<div class="notice notice-warning">
+			<p><?php esc_html_e( 'Plugin Controller anbefaler HTTPS: Hjemmesidens adresse eller den aktuelle WordPress-forbindelse bruger ikke HTTPS. PWA-funktioner og sikre login-cookies kan derfor fejle. Aktivér HTTPS, og kontrollér eventuelt serverens proxy-konfiguration.', 'plugin-controller' ); ?></p>
 		</div>
 		<?php
 	}

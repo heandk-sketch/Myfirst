@@ -48,5 +48,22 @@ Overskriften kan indeholde op til 120 tegn og indholdet op til 1000 tegn.
 Tidligere notater får overskriften **Ældre notat**; deres tekst er bevaret i
 indholdet. Sedlerne gemmes i WordPress-databasen
 og bevares, når pluginet deaktiveres. Notater kan endnu ikke redigeres.
-Der hentes ikke data fra andre plugins eller
-eksterne tjenester.
+
+## Automatiske kalendernotater
+
+Med Plugin Controller 1.0.9 og One Calendar aktive vises én automatisk seddel
+pr. kalenderbegivenhed i de næste syv kalenderdage inklusive i dag. Afsluttede
+begivenheder forsvinder; gentagne begivenheder vises enkeltvis. Sedlerne
+hentes på ny, når tavlen åbnes, og viser startdatoen forrest i overskriften
+(fx `27/1 - Aftale`). Sedlen viser også start, slut og eventuelt sted.
+De vises kun for brugere med adgang til både Notater og den valgte kalenderkonto.
+Hvis kalenderen ikke kan hentes, vises en fejl i stedet for et tomt overblik.
+
+Kalendersedlerne kan flyttes på samme måde som andre sedler, og placeringen er
+fælles. De kan ikke slettes fra tavlen; de følger kalenderen automatisk. Kun
+pseudonyme identifikatorer og placeringer gemmes i Notaters database, ikke
+kalenderindholdet. Placeringerne bevares også efter begivenhedens afslutning.
+Flytning kræver, at begge Notaters databasetabeller understøtter InnoDB eller
+XtraDB, og at kalenderen kan hentes, så ændringer fra andre brugere opdages.
+Som for kalenderen skal sidecache, CDN og proxy omgå tavlens side, launcheren
+og appruterne; ryd tidligere cachede kopier.
