@@ -134,6 +134,37 @@
 	display: none;
 }
 
+.notater-weather-settings {
+	max-width: 34rem;
+}
+
+.notater-weather-settings fieldset {
+	border: 1px solid #d6e0d9;
+	border-radius: 0.75rem;
+	display: grid;
+	gap: 0.75rem;
+	margin: 1rem 0;
+	padding: 1rem;
+}
+
+.notater-weather-settings label {
+	align-items: center;
+	display: flex;
+	gap: 0.5rem;
+}
+
+.notater-weather-settings button[type="submit"] {
+	background: #315e55;
+	border: 0;
+	border-radius: 999px;
+	color: #fff;
+	cursor: pointer;
+	font: inherit;
+	font-weight: 700;
+	min-height: 2.75rem;
+	padding: 0.75rem 1.2rem;
+}
+
 .notater-move-announcement {
 	clip-path: inset(50%);
 	height: 1px;

@@ -15,6 +15,9 @@ class Notater_Board {
 	private const RETENTION_SECONDS = 14 * 24 * 60 * 60;
 	private const MAX_TITLE_LENGTH = 120;
 	private const MAX_LENGTH = 1000;
+	private const WEATHER_BAGSVAERD_META_KEY = 'notater_show_weather_bagsvaerd';
+	private const WEATHER_MARIELYST_META_KEY = 'notater_show_weather_marielyst';
+	private const WEATHER_LEGACY_META_KEY = 'notater_show_weather';
 
 	private string $error = '';
 	private string $draft_title = '';
@@ -90,7 +93,11 @@ class Notater_Board {
 		if ( function_exists( 'pc_register_app_menu' ) ) {
 			$this->menu_registered = pc_register_app_menu( self::ACCESS_KEY, array( $this, 'get_menu_links' ), '☰', __( 'Notatmenu', 'notater' ) );
 		}
+		if ( function_exists( 'pc_register_note_provider' ) ) {
+			pc_register_note_provider( self::ACCESS_KEY, __( 'DMI-vejr', 'notater' ), array( $this, 'weather_note' ) );
+		}
 		add_action( 'init', array( $this, 'handle_submission' ) );
+		add_action( 'init', array( $this, 'handle_weather_settings' ) );
 		add_action( 'wp_ajax_notater_create', array( $this, 'handle_ajax_submission' ) );
 		add_action( 'wp_ajax_nopriv_notater_create', array( $this, 'handle_ajax_submission' ) );
 		add_action( 'wp_ajax_notater_delete', array( $this, 'handle_ajax_delete' ) );
@@ -111,15 +118,53 @@ class Notater_Board {
 	}
 
 	/**
+	 * Saves the weather note preference for the authenticated local user.
+	 */
+	public function handle_weather_settings(): void {
+		if ( wp_doing_ajax() || ! isset( $_SERVER['REQUEST_METHOD'], $_POST['notater_weather_action'] ) || 'POST' !== $_SERVER['REQUEST_METHOD'] || 'save_weather' !== sanitize_key( wp_unslash( $_POST['notater_weather_action'] ) ) ) {
+			return;
+		}
+		$user_id = pc_get_local_access_user_id();
+		if ( ! $user_id || ! pc_local_user_can_access( self::ACCESS_KEY ) ) {
+			wp_die( esc_html__( 'Du har ikke adgang til Notater.', 'notater' ), '', array( 'response' => 403 ) );
+		}
+		$nonce = isset( $_POST['notater_weather_nonce'] ) && is_string( $_POST['notater_weather_nonce'] ) ? sanitize_text_field( wp_unslash( $_POST['notater_weather_nonce'] ) ) : '';
+		if ( ! wp_verify_nonce( $nonce, 'notater_weather_' . $user_id ) ) {
+			wp_die( esc_html__( 'Sikkerhedstjekket fejlede. Genindlæs siden, og prøv igen.', 'notater' ), '', array( 'response' => 403 ) );
+		}
+		$bagsvaerd = isset( $_POST['notater_show_weather_bagsvaerd'] ) && '1' === sanitize_key( wp_unslash( $_POST['notater_show_weather_bagsvaerd'] ) );
+		$marielyst = isset( $_POST['notater_show_weather_marielyst'] ) && '1' === sanitize_key( wp_unslash( $_POST['notater_show_weather_marielyst'] ) );
+		if ( $bagsvaerd ) {
+			update_user_meta( $user_id, self::WEATHER_BAGSVAERD_META_KEY, '1' );
+		} else {
+			delete_user_meta( $user_id, self::WEATHER_BAGSVAERD_META_KEY );
+		}
+		if ( $marielyst ) {
+			update_user_meta( $user_id, self::WEATHER_MARIELYST_META_KEY, '1' );
+		} else {
+			delete_user_meta( $user_id, self::WEATHER_MARIELYST_META_KEY );
+		}
+		delete_user_meta( $user_id, self::WEATHER_LEGACY_META_KEY );
+		$return_url = isset( $_POST['notater_weather_return_url'] ) && is_string( $_POST['notater_weather_return_url'] )
+			? wp_validate_redirect( esc_url_raw( wp_unslash( $_POST['notater_weather_return_url'] ) ), home_url( '/' ) )
+			: home_url( '/' );
+		wp_safe_redirect( add_query_arg( 'notater_status', 'weather_saved', $return_url ) );
+		exit;
+	}
+
+	/**
 	 * @return array<int, array{label: string, url: string}>
 	 */
 	public function get_menu_links(): array {
 		$view = isset( $_GET['notater_view'] ) && is_string( $_GET['notater_view'] ) ? sanitize_key( wp_unslash( $_GET['notater_view'] ) ) : '';
 		$app_view = isset( $_GET['pc_app_view'] ) && is_string( $_GET['pc_app_view'] ) ? sanitize_key( wp_unslash( $_GET['pc_app_view'] ) ) : '';
-		if ( 'help' === $view || 'about' === $app_view ) {
+		if ( 'help' === $view || 'settings' === $view || 'about' === $app_view ) {
 			return array( array( 'label' => __( 'Tilbage til tavlen', 'notater' ), 'url' => $this->board_url() ) );
 		}
-		return array( array( 'label' => __( 'Sådan bruger du tavlen', 'notater' ), 'url' => add_query_arg( 'notater_view', 'help', $this->board_url() ) ) );
+		return array(
+			array( 'label' => __( 'Vejrindstillinger', 'notater' ), 'url' => add_query_arg( 'notater_view', 'settings', $this->board_url() ) ),
+			array( 'label' => __( 'Sådan bruger du tavlen', 'notater' ), 'url' => add_query_arg( 'notater_view', 'help', $this->board_url() ) ),
+		);
 	}
 
 	private function render_menu(): string {
@@ -143,11 +188,140 @@ class Notater_Board {
 			</header>
 			<p><?php esc_html_e( 'Du kan sætte dine egne sedler på opslagstavlen.', 'notater' ); ?></p>
 			<p><?php esc_html_e( 'Tavlen kan også vise kommende begivenheder fra kalenderen, hvis du har adgang til den.', 'notater' ); ?></p>
+			<p><?php esc_html_e( 'Du kan vælge, om dagens vejr fra DMI skal vises som et notat. Du kan vælge Bagsværd eller Marielyst på Falster. Valget gælder kun dig.', 'notater' ); ?></p>
 			<p><?php esc_html_e( 'Når du flytter et notat, gemmes placeringen for alle.', 'notater' ); ?></p>
 			<p><a href="<?php echo esc_url( $this->board_url() ); ?>"><?php esc_html_e( 'Tilbage til tavlen', 'notater' ); ?></a></p>
 		</section>
 		<?php
 		return (string) ob_get_clean();
+	}
+
+	private function render_weather_settings(): string {
+		$user_id = pc_get_local_access_user_id();
+		$bagsvaerd = '1' === get_user_meta( $user_id, self::WEATHER_BAGSVAERD_META_KEY, true );
+		$marielyst = '1' === get_user_meta( $user_id, self::WEATHER_MARIELYST_META_KEY, true );
+		if ( ! $bagsvaerd && ! $marielyst && '1' === get_user_meta( $user_id, self::WEATHER_LEGACY_META_KEY, true ) ) {
+			$bagsvaerd = true;
+		}
+		$saved = isset( $_GET['notater_status'] ) && 'weather_saved' === sanitize_key( wp_unslash( $_GET['notater_status'] ) );
+		ob_start();
+		?>
+		<section class="notater-board" aria-labelledby="notater-weather-title">
+			<?php echo $this->render_menu(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Menu markup is escaped by Plugin Controller. ?>
+			<header class="notater-header">
+				<h2 id="notater-weather-title"><?php esc_html_e( 'Vejrindstillinger', 'notater' ); ?></h2>
+			</header>
+			<?php if ( $saved ) : ?>
+				<p class="notater-message" role="status"><?php esc_html_e( 'Dine vejrindstillinger er gemt.', 'notater' ); ?></p>
+			<?php endif; ?>
+			<form class="notater-weather-settings" method="post" action="<?php echo esc_url( $this->board_url() ); ?>">
+				<p><?php esc_html_e( 'Vis dagens vejr fra DMI som notat på tavlen. Du kan vælge ét eller begge steder.', 'notater' ); ?></p>
+				<fieldset>
+					<legend><?php esc_html_e( 'Sted', 'notater' ); ?></legend>
+					<label><input type="checkbox" name="notater_show_weather_bagsvaerd" value="1" <?php checked( $bagsvaerd ); ?> /> <?php esc_html_e( 'Bagsværd', 'notater' ); ?></label>
+					<label><input type="checkbox" name="notater_show_weather_marielyst" value="1" <?php checked( $marielyst ); ?> /> <?php esc_html_e( 'Marielyst på Falster', 'notater' ); ?></label>
+				</fieldset>
+				<input type="hidden" name="notater_weather_action" value="save_weather" />
+				<input type="hidden" name="notater_weather_return_url" value="<?php echo esc_url( add_query_arg( 'notater_view', 'settings', $this->board_url() ) ); ?>" />
+				<?php wp_nonce_field( 'notater_weather_' . $user_id, 'notater_weather_nonce' ); ?>
+				<button type="submit"><?php esc_html_e( 'Gem indstillinger', 'notater' ); ?></button>
+			</form>
+		</section>
+		<?php
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * @return array<string, array{name: string, lat: string, lon: string}>
+	 */
+	private function weather_locations(): array {
+		return array(
+			'bagsvaerd' => array( 'name' => __( 'Bagsværd', 'notater' ), 'lat' => '55.765314', 'lon' => '12.457244' ),
+			'marielyst' => array( 'name' => __( 'Marielyst på Falster', 'notater' ), 'lat' => '54.697780', 'lon' => '11.956670' ),
+		);
+	}
+
+	/**
+	 * Supplies zero, one or two live weather notes for the local user.
+	 *
+	 * @return array<int, array{id: string, title: string, content: string}>|WP_Error
+	 */
+	public function weather_note(): array|WP_Error {
+		$user_id = pc_get_local_access_user_id();
+		if ( ! $user_id || ! pc_local_user_can_access( self::ACCESS_KEY ) ) {
+			return array();
+		}
+		$enabled = array();
+		foreach ( $this->weather_locations() as $slug => $location ) {
+			$meta_key = 'bagsvaerd' === $slug ? self::WEATHER_BAGSVAERD_META_KEY : self::WEATHER_MARIELYST_META_KEY;
+			if ( '1' === get_user_meta( $user_id, $meta_key, true ) ) {
+				$enabled[ $slug ] = $location;
+			}
+		}
+		if ( empty( $enabled ) && '1' === get_user_meta( $user_id, self::WEATHER_LEGACY_META_KEY, true ) ) {
+			$enabled['bagsvaerd'] = $this->weather_locations()['bagsvaerd'];
+		}
+		if ( empty( $enabled ) ) {
+			return array();
+		}
+		$today_key = wp_date( 'Y-m-d', time(), wp_timezone() );
+		$notes = array();
+		foreach ( $enabled as $slug => $location ) {
+			$cached = get_transient( 'notater_dmi_weather_v2_' . $slug . '_' . $today_key );
+			if ( is_array( $cached ) ) {
+				$notes[] = $cached;
+				continue;
+			}
+			$start = DateTimeImmutable::createFromFormat( '!Y-m-d', $today_key, wp_timezone() );
+			if ( ! $start ) {
+				return new WP_Error( 'notater_weather_date', __( 'Dagens vejr kunne ikke beregnes.', 'notater' ), 500 );
+			}
+			$end = $start->modify( '+1 day' );
+			$url = add_query_arg(
+				array(
+					'coords'         => 'POINT(' . $location['lon'] . ' ' . $location['lat'] . ')',
+					'crs'            => 'crs84',
+					'parameter-name' => 'temperature-2m,fraction-of-cloud-cover,rain-precipitation-rate,gust-wind-speed-10m,precipitation-type',
+					'datetime'       => $start->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d\TH:i:s\Z' ) . '/' . $end->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d\TH:i:s\Z' ),
+				),
+				'https://opendataapi.dmi.dk/v1/forecastedr/collections/harmonie_dini_sf/position'
+			);
+			$response = wp_safe_remote_request( $url, array( 'timeout' => 15, 'redirection' => 0, 'limit_response_size' => 4194304 ) );
+			if ( is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response ) ) {
+				return new WP_Error( 'notater_weather_fetch', __( 'Dagens vejr kunne ikke hentes fra DMI.', 'notater' ), 503 );
+			}
+			$data = json_decode( wp_remote_retrieve_body( $response ), true );
+			$ranges = isset( $data['ranges'] ) && is_array( $data['ranges'] ) ? $data['ranges'] : array();
+			$temperatures = isset( $ranges['temperature-2m']['values'] ) && is_array( $ranges['temperature-2m']['values'] ) ? array_values( array_filter( $ranges['temperature-2m']['values'], 'is_numeric' ) ) : array();
+			if ( empty( $temperatures ) ) {
+				return new WP_Error( 'notater_weather_invalid', __( 'DMI leverede ikke brugbare vejrdata.', 'notater' ), 503 );
+			}
+			$min_c = (int) round( min( $temperatures ) - 273.15 );
+			$max_c = (int) round( max( $temperatures ) - 273.15 );
+			$cloud_values = isset( $ranges['fraction-of-cloud-cover']['values'] ) && is_array( $ranges['fraction-of-cloud-cover']['values'] ) ? array_values( array_filter( $ranges['fraction-of-cloud-cover']['values'], 'is_numeric' ) ) : array();
+			$rain_values = isset( $ranges['rain-precipitation-rate']['values'] ) && is_array( $ranges['rain-precipitation-rate']['values'] ) ? array_values( array_filter( $ranges['rain-precipitation-rate']['values'], 'is_numeric' ) ) : array();
+			$gust_values = isset( $ranges['gust-wind-speed-10m']['values'] ) && is_array( $ranges['gust-wind-speed-10m']['values'] ) ? array_values( array_filter( $ranges['gust-wind-speed-10m']['values'], 'is_numeric' ) ) : array();
+			$content = sprintf( __( 'Temperatur: %1$s til %2$s °C', 'notater' ), $min_c, $max_c );
+			if ( ! empty( $cloud_values ) ) {
+				$cloud = (int) round( max( $cloud_values ) * 100 );
+				$content .= "\n" . sprintf( __( 'Mest skyet: %d%%', 'notater' ), min( 100, max( 0, $cloud ) ) );
+			}
+			if ( ! empty( $rain_values ) ) {
+				$content .= "\n" . sprintf( __( 'Maks. regn: %.1f mm/t', 'notater' ), max( $rain_values ) );
+			}
+			if ( ! empty( $gust_values ) ) {
+				$content .= "\n" . sprintf( __( 'Vindstød op til: %.1f m/s', 'notater' ), max( $gust_values ) );
+			}
+			$content .= "\n" . sprintf( __( 'Sted: %s', 'notater' ), $location['name'] ) . "\n" . __( 'Kilde: DMI HARMONIE', 'notater' );
+			$note = array(
+				'id'      => 'weather-' . $slug . '-' . $today_key,
+				'title'   => sprintf( __( '%1$s – dagens vejr', 'notater' ), $location['name'] ),
+				'content' => $content,
+			);
+			set_transient( 'notater_dmi_weather_v2_' . $slug . '_' . $today_key, $note, 30 * MINUTE_IN_SECONDS );
+			$notes[] = $note;
+		}
+		return $notes;
 	}
 
 	public function disable_cache(): void {
@@ -614,6 +788,9 @@ class Notater_Board {
 		$view = isset( $_GET['notater_view'] ) && is_string( $_GET['notater_view'] ) ? sanitize_key( wp_unslash( $_GET['notater_view'] ) ) : '';
 		if ( 'help' === $view ) {
 			return $this->render_help();
+		}
+		if ( 'settings' === $view ) {
+			return $this->render_weather_settings();
 		}
 		wp_enqueue_script( 'notater-board', NOTATER_PLUGIN_URL . 'assets/js/notater.js', array(), NOTATER_VERSION, true );
 

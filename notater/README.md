@@ -60,6 +60,13 @@ hentes på ny, når tavlen åbnes, og viser startdatoen forrest i overskriften
 De vises kun for brugere med adgang til både Notater og den valgte kalenderkonto.
 Hvis kalenderen ikke kan hentes, vises en fejl i stedet for et tomt overblik.
 
+Under **Vejrindstillinger** i menuen kan hver bruger vælge dagsvejr fra DMI for
+Bagsværd, Marielyst på Falster eller begge steder. Ingen vejrnotater vises som
+standard. Vejret vises som en automatisk seddel med stednavnet i overskriften,
+fx **Bagsværd – dagens vejr**, og vejrdata på forsiden og
+temperatur, skydække, nedbør, vindstød, sted og kilde på bagsiden. Vejrdata
+cachet i 30 minutter og er finkornet pr. bruger.
+
 Kalendersedlerne kan flyttes på samme måde som andre sedler, og placeringen er
 fælles. De kan ikke slettes fra tavlen; de følger kalenderen automatisk. Kun
 pseudonyme identifikatorer og placeringer gemmes i Notaters database, ikke

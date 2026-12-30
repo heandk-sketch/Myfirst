@@ -422,15 +422,38 @@ class PC_Plugin_Controller {
 			return;
 		}
 
+		echo self::get_https_notice(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The notice text is escaped by this class.
+	}
+
+	/**
+	 * Gets the HTTPS warning when the site or current connection is insecure.
+	 *
+	 * @return string Escaped warning markup, or an empty string when HTTPS is configured.
+	 */
+	public static function get_https_notice(): string {
 		$home_scheme = wp_parse_url( home_url( '/' ), PHP_URL_SCHEME );
 		$site_scheme = wp_parse_url( site_url( '/' ), PHP_URL_SCHEME );
 		if ( is_ssl() && 'https' === $home_scheme && 'https' === $site_scheme ) {
-			return;
+			return '';
 		}
-		?>
-		<div class="notice notice-warning">
-			<p><?php esc_html_e( 'Plugin Controller anbefaler HTTPS: Hjemmesidens adresse eller den aktuelle WordPress-forbindelse bruger ikke HTTPS. PWA-funktioner og sikre login-cookies kan derfor fejle. Aktivér HTTPS, og kontrollér eventuelt serverens proxy-konfiguration.', 'plugin-controller' ); ?></p>
-		</div>
-		<?php
+
+		$base_url    = is_admin() ? site_url( '/', 'https' ) : home_url( '/', 'https' );
+		$parts       = wp_parse_url( $base_url );
+		$https_url   = $base_url;
+		$request_uri = isset( $_SERVER['REQUEST_URI'] ) && is_string( $_SERVER['REQUEST_URI'] )
+			? wp_unslash( $_SERVER['REQUEST_URI'] )
+			: '';
+		if ( is_array( $parts ) && ! empty( $parts['host'] ) && str_starts_with( $request_uri, '/' ) && ! str_starts_with( $request_uri, '//' ) && ! preg_match( '/[\\\\\x00-\x20\x7f]/', $request_uri ) ) {
+			$https_url = 'https://' . $parts['host'];
+			if ( isset( $parts['port'] ) && 80 !== $parts['port'] ) {
+				$https_url .= ':' . $parts['port'];
+			}
+			$https_url .= $request_uri;
+		}
+
+		return '<div class="pc-https-warning notice notice-warning" role="alert"><p>'
+			. esc_html__( 'Plugin Controller anbefaler HTTPS: Hjemmesidens adresse eller den aktuelle WordPress-forbindelse bruger ikke HTTPS. PWA-funktioner og sikre login-cookies kan derfor fejle. Aktivér HTTPS, og kontrollér eventuelt serverens proxy-konfiguration.', 'plugin-controller' )
+			. ' <a href="' . esc_url( $https_url ) . '">' . esc_html__( 'Til HTTPS', 'plugin-controller' ) . '</a>'
+			. '</p></div>';
 	}
 }

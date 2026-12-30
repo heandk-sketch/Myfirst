@@ -669,6 +669,7 @@ class PC_Plugin_Controller_Access {
 		?>
 		<div class="pc-local-access">
 			<h2><?php esc_html_e( 'Log in', 'plugin-controller' ); ?></h2>
+			<?php echo PC_Plugin_Controller::get_https_notice(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The notice text is escaped by Plugin Controller. ?>
 			<?php if ( 'invalid' === $status ) : ?>
 				<p role="alert"><?php esc_html_e( 'Invalid username or passcode.', 'plugin-controller' ); ?></p>
 			<?php elseif ( 'locked' === $status ) : ?>

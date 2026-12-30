@@ -191,6 +191,6 @@ Hver side udskriver kun ét manifest og én service worker: den for den app, hvi
 
 Separate app-scopes kræver pæne permalinks og en webserver, der sender ukendte stier videre til WordPress. Med almindelige query-permalinks bruges de hidtidige launcheradresser; her kan Android stadig opfatte apps som allerede installeret.
 
-Plugin Controller viser en advarsel i WordPress-admin, hvis hjemmesidens eller WordPress' adresse ikke bruger HTTPS, eller hvis den aktuelle forbindelse ikke registreres som sikker. PWA-funktioner og sikre login-cookies kræver korrekt HTTPS-konfiguration.
+Plugin Controller viser en advarsel i WordPress-admin og i den lokale loginformular, hvis hjemmesidens eller WordPress' adresse ikke bruger HTTPS, eller hvis den aktuelle forbindelse ikke registreres som sikker. Advarslen indeholder et link til HTTPS, som kræver, at serveren understøtter HTTPS. PWA-funktioner og sikre login-cookies kræver korrekt HTTPS-konfiguration.
 
 Tidligere installerede Android-apps kan beholde deres gamle, bredere scope, indtil Chrome har opdateret dem. Hvis Julequiz tidligere er installeret med scope for hele webstedet og blokerer andre apps, kan den afinstalleres og geninstalleres fra sin nye launcheradresse efter opdateringen. Tjek først, at eventuelle data, der kun er gemt på enheden, er sikkerhedskopieret.

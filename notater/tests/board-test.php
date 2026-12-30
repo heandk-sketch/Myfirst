@@ -8,6 +8,7 @@ define( 'ARRAY_A', 'ARRAY_A' );
 define( 'NOTATER_PLUGIN_FILE', __FILE__ );
 define( 'NOTATER_PLUGIN_URL', 'https://example.test/notater/' );
 define( 'NOTATER_VERSION', '0.1.0' );
+define( 'MINUTE_IN_SECONDS', 60 );
 
 class Notater_Test_Stop extends RuntimeException {}
 class Notater_Test_Json extends RuntimeException {
@@ -231,6 +232,20 @@ $notater_test_ajax = false;
 $notater_test_live = array( 'notes' => array(), 'errors' => array() );
 $notater_test_launcher = true;
 $notater_test_menu = null;
+$notater_test_user_meta = array();
+$notater_test_transients = array();
+$notater_test_weather_requests = array();
+$notater_test_weather_response = array(
+	'status' => 200,
+	'body' => json_encode( array(
+		'ranges' => array(
+			'temperature-2m' => array( 'values' => array( 278.15, 281.15 ) ),
+			'fraction-of-cloud-cover' => array( 'values' => array( 0.2, 0.8 ) ),
+			'rain-precipitation-rate' => array( 'values' => array( 0.0, 1.2 ) ),
+			'gust-wind-speed-10m' => array( 'values' => array( 3.0, 8.5 ) ),
+		),
+	) ),
+);
 function dbDelta( string $sql ): void {
 	global $wpdb;
 	if ( $wpdb->fail_upgrade ) {
@@ -252,6 +267,23 @@ function dbDelta( string $sql ): void {
 }
 function update_option( string $name, mixed $value ): void { $GLOBALS['notater_test_options'][ $name ] = $value; }
 function get_option( string $name ): mixed { return $GLOBALS['notater_test_options'][ $name ] ?? false; }
+function get_user_meta( int $user_id, string $key, bool $single = false ): mixed { return $GLOBALS['notater_test_user_meta'][ $user_id ][ $key ] ?? ''; }
+function update_user_meta( int $user_id, string $key, mixed $value ): bool {
+	$GLOBALS['notater_test_user_meta'][ $user_id ][ $key ] = (string) $value;
+	return true;
+}
+function delete_user_meta( int $user_id, string $key ): bool {
+	unset( $GLOBALS['notater_test_user_meta'][ $user_id ][ $key ] );
+	return true;
+}
+function get_transient( string $key ): mixed { return $GLOBALS['notater_test_transients'][ $key ] ?? false; }
+function set_transient( string $key, mixed $value, int $expiration ): bool { $GLOBALS['notater_test_transients'][ $key ] = $value; return true; }
+function wp_safe_remote_request( string $url, array $args ): array {
+	$GLOBALS['notater_test_weather_requests'][] = $url;
+	return $GLOBALS['notater_test_weather_response'];
+}
+function wp_remote_retrieve_response_code( array $response ): int { return $response['status']; }
+function wp_remote_retrieve_body( array $response ): string { return $response['body']; }
 function add_action( string $name, mixed $callback ): void { $GLOBALS['notater_test_hooks'][] = $name; }
 function add_shortcode( string $name, mixed $callback ): void {}
 function pc_register_access_plugin( mixed ...$args ): bool { return true; }
@@ -291,9 +323,24 @@ function wp_die( string $message, string $title, array $args ): void { throw new
 function current_time( string $format ): string { return '2026-12-29 12:00:00'; }
 function home_url( string $path ): string { return 'https://example.test' . $path; }
 function wp_validate_redirect( string $url, string $fallback ): string { return str_starts_with( $url, 'https://example.test/' ) ? $url : $fallback; }
-function add_query_arg( string $key, string $value, string $url ): string {
-	$url = remove_query_arg( $key, $url );
-	return $url . ( str_contains( $url, '?' ) ? '&' : '?' ) . $key . '=' . $value;
+function wp_timezone(): DateTimeZone { return new DateTimeZone( 'Europe/Copenhagen' ); }
+function wp_date( string $format, int $timestamp, ?DateTimeZone $timezone = null ): string {
+	return ( new DateTimeImmutable( '@' . $timestamp ) )->setTimezone( $timezone ?? wp_timezone() )->format( $format );
+}
+function add_query_arg( string|array $key, string|array|null $value = null, ?string $url = null ): string {
+	if ( null === $url && is_string( $value ) ) {
+		$url = $value;
+		$value = null;
+	}
+	$url = $url ?? '';
+	$add = is_array( $key ) ? $key : array( $key => $value );
+	$parts = parse_url( $url );
+	parse_str( $parts['query'] ?? '', $query );
+	foreach ( $add as $name => $item ) {
+		$query[ $name ] = $item;
+	}
+	$base = ( $parts['scheme'] ?? 'https' ) . '://' . ( $parts['host'] ?? 'example.test' ) . ( $parts['path'] ?? '/' );
+	return $base . ( $query ? '?' . http_build_query( $query ) : '' );
 }
 function remove_query_arg( array|string $keys, string $url ): string {
 	$parts = parse_url( $url );
@@ -686,14 +733,14 @@ $_SERVER['REQUEST_URI'] = '/apps/?pc_app=notater';
 $board = new Notater_Board();
 $board->init();
 $links = $board->get_menu_links();
-notater_test_assert( 'Sådan bruger du tavlen' === $links[0]['label'] && 'https://example.test/apps/?pc_app=notater&notater_view=help' === $links[0]['url'], 'The app menu must link to the help page while keeping the app selected.' );
+notater_test_assert( 'Vejrindstillinger' === $links[0]['label'] && 'https://example.test/apps/?pc_app=notater&notater_view=settings' === $links[0]['url'] && 'Sådan bruger du tavlen' === $links[1]['label'] && 'https://example.test/apps/?pc_app=notater&notater_view=help' === $links[1]['url'], 'The app menu must link to weather settings and help while keeping the app selected.' );
 $rendered = $board->render();
 notater_test_assert( ! str_contains( $rendered, 'Du kan sætte dine egne sedler på opslagstavlen.' ) && ! str_contains( $rendered, 'Notatets placering er gemt for alle.' ) && ! str_contains( $rendered, '<nav>' ), 'The board must omit explanatory texts and avoid a duplicate launcher menu.' );
 $_GET['notater_view'] = 'help';
 $_SERVER['REQUEST_URI'] = '/apps/?pc_app=notater&notater_view=help';
 $wpdb->fail_read = true;
 $help = $board->render();
-notater_test_assert( str_contains( $help, 'Du kan sætte dine egne sedler på opslagstavlen.' ) && str_contains( $help, 'Tavlen kan også vise kommende begivenheder fra kalenderen, hvis du har adgang til den.' ) && str_contains( $help, 'Når du flytter et notat, gemmes placeringen for alle.' ) && ! str_contains( $help, 'køleskab' ) && ! str_contains( $help, 'notater-surface' ), 'The help page must explain board and calendar notes without loading the board.' );
+notater_test_assert( str_contains( $help, 'Du kan sætte dine egne sedler på opslagstavlen.' ) && str_contains( $help, 'Tavlen kan også vise kommende begivenheder fra kalenderen, hvis du har adgang til den.' ) && str_contains( $help, 'DMI' ) && str_contains( $help, 'Marielyst på Falster' ) && str_contains( $help, 'Når du flytter et notat, gemmes placeringen for alle.' ) && ! str_contains( $help, 'køleskab' ) && ! str_contains( $help, 'notater-surface' ), 'The help page must explain board, calendar and weather notes without loading the board.' );
 $links = $board->get_menu_links();
 notater_test_assert( 'Tilbage til tavlen' === $links[0]['label'] && 'https://example.test/apps/?pc_app=notater' === $links[0]['url'], 'Help must link back to the selected board.' );
 $notater_test_access = false;
@@ -708,5 +755,22 @@ $_GET = array( 'notater_view' => 'help' );
 $_SERVER['REQUEST_URI'] = '/pc-app/notater/?notater_view=help';
 notater_test_assert( str_contains( $board->render(), '<nav><a href="https://example.test/pc-app/notater/">Tilbage til tavlen</a></nav>' ), 'Standalone shortcode navigation must retain the app path.' );
 $wpdb->fail_read = false;
+
+$notater_test_user_meta[1]['notater_show_weather_bagsvaerd'] = '1';
+$notater_test_user_meta[1]['notater_show_weather_marielyst'] = '1';
+$weather_notes = ( new Notater_Board() )->weather_note();
+notater_test_assert( 2 === count( $weather_notes ), 'Both selected weather locations must produce live weather notes.' );
+notater_test_assert( 'Bagsværd – dagens vejr' === $weather_notes[0]['title'] && 'Marielyst på Falster – dagens vejr' === $weather_notes[1]['title'] && str_contains( $weather_notes[0]['content'], 'Bagsværd' ) && str_contains( $weather_notes[1]['content'], 'Marielyst på Falster' ), 'Weather note titles must show the location first.' );
+notater_test_assert( 2 === count( $notater_test_weather_requests ) && str_contains( $notater_test_weather_requests[0], '55.765314' ) && str_contains( $notater_test_weather_requests[1], '54.697780' ), 'Weather requests must use both selected coordinates.' );
+unset( $notater_test_user_meta[1]['notater_show_weather_bagsvaerd'] );
+unset( $notater_test_user_meta[1]['notater_show_weather_marielyst'] );
+$weather_notes = ( new Notater_Board() )->weather_note();
+notater_test_assert( 0 === count( $weather_notes ), 'No weather notes must appear until a location is selected.' );
+$notater_test_user_meta[1]['notater_show_weather_bagsvaerd'] = '1';
+$_GET = array( 'notater_view' => 'settings' );
+$weather_settings = ( new Notater_Board() )->render();
+notater_test_assert( str_contains( $weather_settings, 'name="notater_show_weather_bagsvaerd"' ) && str_contains( $weather_settings, 'name="notater_show_weather_marielyst"' ) && str_contains( $weather_settings, 'Marielyst på Falster' ), 'The settings page must offer both locations independently.' );
+$links = ( new Notater_Board() )->get_menu_links();
+notater_test_assert( 'Tilbage til tavlen' === $links[0]['label'], 'The settings page must link back to the board.' );
 
 echo "Notater board tests passed.\n";
