@@ -414,9 +414,25 @@
 			const ordered = Array.from( positions.keys(), noteRectangle ).sort( function ( a, b ) {
 				return a.top - b.top || a.left - b.left;
 			} );
+			const hasEventStart = function ( note ) {
+				return note.dataset.eventStart !== undefined && /^-?\d+$/.test( note.dataset.eventStart );
+			};
+			const dated = ordered.filter( function ( item ) {
+				return hasEventStart( item.note );
+			} ).sort( function ( a, b ) {
+				return Number( a.note.dataset.eventStart ) - Number( b.note.dataset.eventStart );
+			} );
+			let dateIndex = 0;
+			for ( let i = 0; i < ordered.length; i++ ) {
+				if ( hasEventStart( ordered[ i ].note ) ) {
+					ordered[ i ] = dated[ dateIndex++ ];
+				}
+			}
 			const placed = [];
+			let lastDatedSpot = null;
 			for ( const item of ordered ) {
 				const note = item.note;
+				const isDated = hasEventStart( note );
 				const width = note.offsetWidth;
 				const height = note.offsetHeight;
 				const columns = [ 0 ].concat( placed.map( function ( other ) {
@@ -434,6 +450,9 @@
 				let spot = null;
 				for ( const y of rows ) {
 					const x = columns.find( function ( left ) {
+						if ( isDated && lastDatedSpot && ( y < lastDatedSpot.y || ( y === lastDatedSpot.y && left < lastDatedSpot.x ) ) ) {
+							return false;
+						}
 						return placed.every( function ( other ) {
 							return left + width + gap <= other.left || left >= other.right + gap || y + height + gap <= other.top || y >= other.bottom + gap;
 						} );
@@ -452,6 +471,9 @@
 					return;
 				}
 				placed.push( { left: spot.x, top: spot.y, right: spot.x + width, bottom: spot.y + height } );
+				if ( isDated ) {
+					lastDatedSpot = spot;
+				}
 				positions.set( note, positionFromPixels( note, spot.x, spot.y ) );
 			}
 			savingLayout = true;

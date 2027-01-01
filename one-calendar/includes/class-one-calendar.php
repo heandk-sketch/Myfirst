@@ -93,7 +93,7 @@ class CM_Calendar {
 	/**
 	 * Supplies one live note per upcoming calendar occurrence.
 	 *
-	 * @return array<int, array{id: string, title: string, content: string}>|WP_Error
+	 * @return array<int, array{id: string, title: string, content: string, event_start?: int}>|WP_Error
 	 */
 	public function live_notes(): array|WP_Error {
 		if ( ! pc_get_local_access_user_id() || ! pc_local_user_can_access( self::ACCESS_KEY ) ) {
@@ -145,6 +145,7 @@ Slut: %2$s', 'controller-calendar' ),
 					'id'      => hash( 'sha256', $account_id . "\0" . $event['url'] . "\0" . $event['uid'] . "\0" . $event['start']->format( 'U' ) ),
 					'title'   => $event_start->format( 'j/n' ) . ' - ' . $event['title'],
 					'content' => $content,
+					'event_start' => $event_start->getTimestamp(),
 				);
 			}
 			if ( function_exists( 'pc_has_note_subscription' ) && pc_has_note_subscription( 'holiday_countdown' ) ) {

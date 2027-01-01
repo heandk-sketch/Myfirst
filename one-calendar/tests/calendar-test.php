@@ -252,6 +252,7 @@ $cm_test_requests = array();
 $live = $calendar->live_notes();
 $live_prefix = $future->setTimezone( wp_timezone() )->format( 'j/n' ) . ' - ';
 cm_test_assert( 1 === count( $live ) && $live_prefix . '<script>Event</script>' === $live[0]['title'] && str_contains( $live[0]['content'], '<script>Place</script>' ), 'A timed event note title must start with its local start date.' );
+cm_test_assert( $future->getTimestamp() === $live[0]['event_start'], 'A calendar note must include its actual start timestamp.' );
 $live_id = $live[0]['id'];
 $cm_test_access = false;
 $cm_test_requests = array();

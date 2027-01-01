@@ -10,6 +10,7 @@ define( 'NOTATER_PLUGIN_URL', 'https://example.test/notater/' );
 define( 'NOTATER_VERSION', '0.1.0' );
 define( 'MINUTE_IN_SECONDS', 60 );
 define( 'HOUR_IN_SECONDS', 3600 );
+define( 'DAY_IN_SECONDS', 86400 );
 
 class Notater_Test_Stop extends RuntimeException {}
 class Notater_Test_Json extends RuntimeException {
@@ -236,6 +237,9 @@ $notater_test_menu = null;
 $notater_test_user_meta = array();
 $notater_test_transients = array();
 $notater_test_weather_requests = array();
+$notater_test_football_responses = array();
+$notater_test_football_requests = array();
+$notater_test_football_args = array();
 $notater_test_weather_response = array(
 	'status' => 200,
 	'body' => json_encode( array(
@@ -280,6 +284,11 @@ function delete_user_meta( int $user_id, string $key ): bool {
 function get_transient( string $key ): mixed { return $GLOBALS['notater_test_transients'][ $key ] ?? false; }
 function set_transient( string $key, mixed $value, int $expiration ): bool { $GLOBALS['notater_test_transients'][ $key ] = $value; return true; }
 function wp_safe_remote_request( string $url, array $args ): array {
+	if ( str_starts_with( $url, 'https://site.api.espn.com/' ) ) {
+		$GLOBALS['notater_test_football_requests'][] = $url;
+		$GLOBALS['notater_test_football_args'][] = $args;
+		return $GLOBALS['notater_test_football_responses'][ $url ] ?? array( 'status' => 503, 'body' => '' );
+	}
 	$GLOBALS['notater_test_weather_requests'][] = $url;
 	return $GLOBALS['notater_test_weather_response'];
 }
@@ -690,10 +699,11 @@ notater_test_assert( null === $wpdb->notes[0]['deleted_at'], 'Cleanup must prese
 
 $live_key = str_repeat( 'a', 64 );
 $notater_test_live['notes'] = array(
-	$live_key => array( 'title' => '<Aftale>', 'content' => "Start: i morgen\nSted: hjemme", 'source' => 'Kalender' ),
+	$live_key => array( 'title' => '<Aftale>', 'content' => "Start: i morgen\nSted: hjemme", 'source' => 'Kalender', 'event_start' => 1798761600 ),
 );
 $rendered = ( new Notater_Board() )->render();
 notater_test_assert( str_contains( $rendered, '&lt;Aftale&gt;' ) && str_contains( $rendered, 'data-notater-live="1"' ) && str_contains( $rendered, '>Kalender</p>' ), 'Live notes must be escaped and identify their source.' );
+notater_test_assert( str_contains( $rendered, 'data-event-start="1798761600"' ), 'The event timestamp must be available to the board.' );
 $live_article = substr( $rendered, strpos( $rendered, 'data-notater-id="e' . $live_key ), strpos( $rendered, '</article>', strpos( $rendered, 'data-notater-id="e' . $live_key ) ) - strpos( $rendered, 'data-notater-id="e' . $live_key ) );
 notater_test_assert( str_contains( $live_article, 'notater-note__move' ) && ! str_contains( $live_article, 'notater-note__delete' ), 'A live note must be movable but not deletable.' );
 $move = notater_test_move_data( array( '1' => array( 2500, 100 ) ), 1 );
@@ -772,6 +782,7 @@ $notater_test_user_meta[1]['notater_show_weather_bagsvaerd'] = '1';
 $_GET = array( 'notater_view' => 'settings' );
 $weather_settings = ( new Notater_Board() )->render();
 notater_test_assert( str_contains( $weather_settings, 'name="notater_show_weather_bagsvaerd"' ) && str_contains( $weather_settings, 'name="notater_show_weather_marielyst"' ) && str_contains( $weather_settings, 'Marielyst på Falster' ), 'The settings page must offer both locations independently.' );
+notater_test_assert( str_contains( $weather_settings, 'name="notater_show_football_liverpool"' ) && str_contains( $weather_settings, 'name="notater_show_football_manchester_united"' ), 'Both football clubs must be offered independently.' );
 $links = ( new Notater_Board() )->get_menu_links();
 notater_test_assert( 'Tilbage til tavlen' === $links[0]['label'], 'The settings page must link back to the board.' );
 
@@ -786,5 +797,83 @@ notater_test_assert( '2/1 - 3 dage til skiskydning' === $race['title'] && str_co
 $race = ( new Notater_Board() )->biathlon_note( new DateTimeImmutable( '2027-01-02 12:00', wp_timezone() ) );
 notater_test_assert( '2/1 - skiskydning i dag' === $race['title'] && str_contains( $race['content'], '11:25' ), 'Races already started must stay in the programme.' );
 notater_test_assert( null === ( new Notater_Board() )->biathlon_note( new DateTimeImmutable( '2027-03-22', wp_timezone() ) ), 'No countdown after the last listed race.' );
+
+$notater_test_user = 1;
+$notater_test_ajax = false;
+$_SERVER['REQUEST_METHOD'] = 'POST';
+$_POST = array(
+	'notater_subscription_action' => 'save_subscriptions',
+	'notater_subscription_nonce'  => 'nonce-notater_subscriptions_1',
+	'notater_show_football_liverpool' => '1',
+);
+try {
+	( new Notater_Board() )->handle_subscriptions();
+} catch ( Notater_Test_Stop $stop ) {
+	notater_test_assert( str_contains( $stop->getMessage(), 'subscriptions_saved' ), 'Saving subscriptions must redirect back to settings.' );
+}
+notater_test_assert( '1' === get_user_meta( 1, 'notater_show_football_liverpool', true ) && '' === get_user_meta( 1, 'notater_show_football_manchester_united', true ) && '' === get_user_meta( 2, 'notater_show_football_liverpool', true ), 'Club selections must be independent and personal.' );
+$_POST['notater_subscription_nonce'] = 'invalid';
+$_POST['notater_show_football_manchester_united'] = '1';
+try {
+	( new Notater_Board() )->handle_subscriptions();
+	notater_test_assert( false, 'An invalid subscription nonce must fail.' );
+} catch ( Notater_Test_Stop $stop ) {
+	notater_test_assert( 403 === $stop->getCode() && '' === get_user_meta( 1, 'notater_show_football_manchester_united', true ), 'An invalid nonce must not change club subscriptions.' );
+}
+$_POST = array();
+$_SERVER['REQUEST_METHOD'] = 'GET';
+
+$football_event = static function ( string $date, string $state, string $home, string $away, ?string $home_score, ?string $away_score ): array {
+	return array(
+		'date' => $date,
+		'timeValid' => true,
+		'season' => array( 'displayName' => 'Cup' ),
+		'competitions' => array( array(
+			'status' => array( 'type' => array( 'name' => $state, 'completed' => 'STATUS_FULL_TIME' === $state ) ),
+			'competitors' => array(
+				array( 'homeAway' => 'home', 'team' => array( 'id' => '364', 'displayName' => $home ), 'score' => array( 'displayValue' => $home_score ) ),
+				array( 'homeAway' => 'away', 'team' => array( 'id' => '360', 'displayName' => $away ), 'score' => array( 'displayValue' => $away_score ) ),
+			),
+		) ),
+	);
+};
+$football_base = 'https://site.api.espn.com/apis/site/v2/sports/soccer/all/teams/364/schedule';
+$fixture = $football_event( gmdate( 'Y-m-d\TH:i:s\Z', time() + DAY_IN_SECONDS ), 'STATUS_SCHEDULED', 'Liverpool', 'Manchester United', null, null );
+$later_fixture = $football_event( gmdate( 'Y-m-d\TH:i:s\Z', time() + 2 * DAY_IN_SECONDS ), 'STATUS_SCHEDULED', 'Liverpool', 'Later opponent', null, null );
+$result = $football_event( gmdate( 'Y-m-d\TH:i:s\Z', time() - DAY_IN_SECONDS ), 'STATUS_FULL_TIME', 'Liverpool', 'Manchester United', '2', '1' );
+$notater_test_football_responses[ $football_base . '?fixture=true' ] = array( 'status' => 200, 'body' => json_encode( array( 'team' => array( 'id' => '364' ), 'events' => array( $later_fixture, $fixture ) ) ) );
+$notater_test_football_responses[ $football_base ] = array( 'status' => 200, 'body' => json_encode( array( 'team' => array( 'id' => '364' ), 'events' => array( $result ) ) ) );
+$table_url = 'https://site.api.espn.com/apis/v2/sports/soccer/eng.1/standings';
+$notater_test_football_responses[ $table_url ] = array( 'status' => 200, 'body' => json_encode( array( 'children' => array( array( 'standings' => array( 'entries' => array(
+	array( 'team' => array( 'displayName' => 'Liverpool' ), 'stats' => array( array( 'name' => 'rank', 'value' => 1 ), array( 'name' => 'points', 'value' => 40 ), array( 'name' => 'gamesPlayed', 'value' => 20 ) ) ),
+) ) ) ) ) ) );
+$notater_test_transients = array();
+$notater_test_football_requests = array();
+$football_notes = ( new Notater_Board() )->subscription_notes();
+notater_test_assert( 1 === count( $football_notes ) && 'football-liverpool' === $football_notes[0]['id'] && 'Liverpool' === $football_notes[0]['title'], 'Only the subscribed club must produce a football note: ' . json_encode( array_column( $football_notes, 'id' ) ) );
+notater_test_assert( str_contains( $football_notes[0]['content'], 'Næste kamp' ) && str_contains( $football_notes[0]['content'], 'Liverpool – Manchester United 2–1' ) && str_contains( $football_notes[0]['content'], '1. Liverpool – 40 point (20 kampe)' ) && str_contains( $football_notes[0]['content'], 'Kilde: ESPN' ), 'The club note must include fixture, result, table and source.' );
+notater_test_assert( ! str_contains( $football_notes[0]['content'], 'Later opponent' ), 'The earliest upcoming fixture must be selected even when the feed is unordered.' );
+notater_test_assert( 3 === count( $notater_test_football_requests ), 'Only the selected club and shared table should be requested.' );
+notater_test_assert( 'Notater/' . NOTATER_VERSION === $notater_test_football_args[0]['user-agent'], 'Football requests must identify Notater rather than use the rejected default WordPress user agent.' );
+( new Notater_Board() )->subscription_notes();
+notater_test_assert( 3 === count( $notater_test_football_requests ), 'Football data must be cached across board loads.' );
+$notater_test_user = 2;
+notater_test_assert( array() === ( new Notater_Board() )->subscription_notes() && 3 === count( $notater_test_football_requests ), 'Another user must not receive unsubscribed club notes.' );
+$notater_test_user = 1;
+$notater_test_user_meta[1]['notater_show_football_manchester_united'] = '1';
+$football_notes = ( new Notater_Board() )->subscription_notes();
+notater_test_assert( 2 === count( $football_notes ) && 'football-manchester-united' === $football_notes[1]['id'] && str_contains( $football_notes[1]['content'], 'Næste kamp: Kunne ikke hentes.' ) && str_contains( $football_notes[1]['content'], '1. Liverpool' ), 'A failed club feed must report the affected sections without hiding other notes or standings.' );
+$_SERVER['REQUEST_METHOD'] = 'POST';
+$_POST = array(
+	'notater_subscription_action' => 'save_subscriptions',
+	'notater_subscription_nonce' => 'nonce-notater_subscriptions_1',
+	'notater_show_football_manchester_united' => '1',
+);
+try {
+	( new Notater_Board() )->handle_subscriptions();
+} catch ( Notater_Test_Stop $stop ) {
+	notater_test_assert( str_contains( $stop->getMessage(), 'subscriptions_saved' ), 'Changing the selected club must be saved.' );
+}
+notater_test_assert( '' === get_user_meta( 1, 'notater_show_football_liverpool', true ) && '1' === get_user_meta( 1, 'notater_show_football_manchester_united', true ), 'Users must be able to unsubscribe from one club while retaining the other.' );
 
 echo "Notater board tests passed.\n";

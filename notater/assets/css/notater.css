@@ -1,9 +1,17 @@
 .notater-board {
 	--notater-ink: #263d3d;
 	color: var(--notater-ink);
-	margin: 1.5rem auto;
+	margin: 0 auto;
 	max-width: 1050px;
 	font-family: system-ui, sans-serif;
+}
+
+.pc-app-shell--selected:has(> .notater-board) {
+	padding-top: 1.25rem;
+}
+
+.pc-app-shell--selected > .notater-board .notater-header {
+	padding-right: 3.5rem;
 }
 
 .notater-menu {
@@ -16,7 +24,7 @@
 }
 
 .notater-header {
-	padding: 0 0.4rem 1rem;
+	padding: 0 0.4rem 0.6rem;
 }
 
 .notater-header h2 {
@@ -24,7 +32,7 @@
 	font-size: clamp(2rem, 6vw, 3rem);
 	letter-spacing: -0.05em;
 	line-height: 1.05;
-	margin: 0.3rem 0 0.6rem;
+	margin: 0.15rem 0 0;
 }
 
 .notater-header p {
@@ -39,8 +47,17 @@
 	text-transform: uppercase;
 }
 
+.notater-actions {
+	align-items: flex-start;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	margin-bottom: 0.75rem;
+}
+
 .notater-compose {
-	margin: 0 0 1rem;
+	margin: 0;
+	max-width: 100%;
 }
 
 .notater-compose summary,
@@ -53,7 +70,14 @@
 	display: inline-block;
 	font: inherit;
 	font-weight: 700;
+	min-height: 2.75rem;
 	padding: 0.75rem 1.2rem;
+}
+
+.notater-compose summary {
+	box-sizing: border-box;
+	font-size: 0.9rem;
+	padding: 0.65rem 0.75rem;
 }
 
 .notater-compose summary::marker {
@@ -173,10 +197,10 @@
 	color: #263d3d;
 	cursor: pointer;
 	display: block;
-	font: inherit;
-	margin: 0 0 0.75rem auto;
+	font: 0.9rem system-ui, sans-serif;
+	margin: 0 0 0 auto;
 	min-height: 2.75rem;
-	padding: 0.5rem 1rem;
+	padding: 0.5rem 0.75rem;
 }
 
 .notater-move-announcement {

@@ -57,7 +57,7 @@ class PC_Plugin_Controller_Notes {
 	}
 
 	/**
-	 * @return array{notes: array<string, array{title: string, content: string, source: string}>, errors: array<int, string>}
+	 * @return array{notes: array<string, array{title: string, content: string, source: string, event_start?: int}>, errors: array<int, string>}
 	 */
 	public static function get_notes(): array {
 		$result = array( 'notes' => array(), 'errors' => array() );
@@ -86,6 +86,10 @@ class PC_Plugin_Controller_Notes {
 						$prepared = false;
 						break;
 					}
+					if ( array_key_exists( 'event_start', $note ) && ! is_int( $note['event_start'] ) ) {
+						$prepared = false;
+						break;
+					}
 					$key = hash( 'sha256', $slug . "\0" . $note['id'] );
 					if ( isset( $prepared[ $key ] ) ) {
 						$prepared = false;
@@ -96,6 +100,9 @@ class PC_Plugin_Controller_Notes {
 						'content' => $note['content'],
 						'source'  => $provider['label'],
 					);
+					if ( array_key_exists( 'event_start', $note ) ) {
+						$prepared[ $key ]['event_start'] = $note['event_start'];
+					}
 				}
 			} else {
 				$prepared = false;

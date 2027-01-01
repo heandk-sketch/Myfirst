@@ -67,7 +67,7 @@ function createBoard( response, reducedMotion = false, withTrash = false, option
 		note.children[ '.notater-note__delete' ] = form;
 		note.children[ '.notater-note__drag' ] = handle;
 	}
-	note.dataset = { notaterId: options.id || '7', layer: options.layer || '0', ...( options.live ? { notaterLive: '1' } : {} ), ...options.position };
+	note.dataset = { notaterId: options.id || '7', layer: options.layer || '0', ...( options.live ? { notaterLive: '1' } : {} ), ...( options.eventStart !== undefined ? { eventStart: String( options.eventStart ) } : {} ), ...options.position };
 	note.offsetLeft = 20;
 	note.offsetTop = 40;
 	note.offsetWidth = 100;
@@ -80,7 +80,7 @@ function createBoard( response, reducedMotion = false, withTrash = false, option
 		item.offsetTop = data.top;
 		item.offsetWidth = data.width;
 		item.offsetHeight = data.height;
-		item.dataset = { notaterId: data.id, layer: data.layer || '0', ...data.position };
+		item.dataset = { notaterId: data.id, layer: data.layer || '0', ...( data.eventStart !== undefined ? { eventStart: String( data.eventStart ) } : {} ), ...data.position };
 		item.children[ '.notater-note__move' ] = new Element();
 		item.parentElement = list;
 		return item;
@@ -244,6 +244,42 @@ test( 'packing moves notes together and up and saves the shared positions', asyn
 	const saved = JSON.parse( board.requests[ 0 ].notater_positions );
 	assert.deepEqual( saved.map( ( item ) => [ item.id, item.x, item.y ] ), [ [ '7', 0, 0 ], [ '8', 0, 96 ] ] );
 	assert.equal( board.packButton.disabled, false );
+} );
+
+test( 'packing sorts calendar notes chronologically without backfilling ahead of an earlier event', async () => {
+	const board = createBoard( { success: true }, false, false, {
+		eventStart: 1798848000,
+		position: { positionX: '0', positionY: '100' },
+		others: [
+			{ id: '8', left: 0, top: 200, width: 350, height: 80, eventStart: 1798761600, position: { positionX: '0', positionY: '200' } },
+			{ id: '9', left: 0, top: 300, width: 100, height: 80, eventStart: 1798675200, position: { positionX: '0', positionY: '300' } },
+		],
+	} );
+	await board.packButton.listeners.click();
+	const saved = JSON.parse( board.requests[ 0 ].notater_positions );
+	const byId = Object.fromEntries( saved.map( ( item ) => [ item.id, item ] ) );
+	assert.deepEqual( [ byId['9'].x, byId['9'].y ], [ 0, 0 ] );
+	assert.deepEqual( [ byId['8'].x, byId['8'].y ], [ 0, 96 ] );
+	assert.deepEqual( [ byId['7'].x, byId['7'].y ], [ 0, 192 ] );
+} );
+
+test( 'packing keeps non-calendar notes in their existing relative order', async () => {
+	const board = createBoard( { success: true }, false, false, {
+		eventStart: 1798848000,
+		position: { positionX: '0', positionY: '100' },
+		others: [
+			{ id: '8', left: 0, top: 200, width: 100, height: 80, position: { positionX: '0', positionY: '200' } },
+			{ id: '9', left: 0, top: 300, width: 100, height: 80, eventStart: 1798675200, position: { positionX: '0', positionY: '300' } },
+			{ id: '10', left: 0, top: 400, width: 100, height: 80, position: { positionX: '0', positionY: '400' } },
+		],
+	} );
+	await board.packButton.listeners.click();
+	const saved = JSON.parse( board.requests[ 0 ].notater_positions );
+	const byId = Object.fromEntries( saved.map( ( item ) => [ item.id, item ] ) );
+	assert.deepEqual( [ byId['9'].x, byId['9'].y ], [ 0, 0 ] );
+	assert.deepEqual( [ byId['8'].x, byId['8'].y ], [ 3867, 0 ] );
+	assert.deepEqual( [ byId['7'].x, byId['7'].y ], [ 7733, 0 ] );
+	assert.deepEqual( [ byId['10'].x, byId['10'].y ], [ 0, 96 ] );
 } );
 
 test( 'dragging onto the board saves a shared position', async () => {

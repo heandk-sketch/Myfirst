@@ -10,6 +10,10 @@ Alle, der har adgang til Notater, kan se og oprette de samme tekstsedler.
 3. Åbn Notater fra app-launcheren på siden med `[plugin_controller_apps]`.
    Tavlen kan også indsættes direkte på en side med `[notater_board]`.
    I menuen øverst findes **Sådan bruger du tavlen** med en kort forklaring.
+   Under **Abonnementer** kan hver bruger vælge Liverpool og/eller Manchester
+   United. Hvert klubnotat viser næste kamp, de tre seneste resultater og
+   Premier League-tabellen fra ESPN. Kampe fra alle turneringer indgår, når
+   ESPN har dem; data kan være forsinkede, og kamptider kan ændre sig.
 4. Vælg **Skriv et notat**, udfyld en overskrift og eventuelt indhold, og sæt det på tavlen.
 5. Tryk på en seddel med indhold for at åbne den. Den kan lukkes med luk-knappen eller Escape.
 6. Træk en seddel til en anden placering på tavlen. Placeringen gemmes fælles;
@@ -20,7 +24,8 @@ Alle, der har adgang til Notater, kan se og oprette de samme tekstsedler.
    Den flyttede seddel ligger øverst, også efter genindlæsning.
    Placeringen tilpasses skærmens bredde, så overlap også begrænses på mobil.
    **Ryk sedlerne sammen** flytter alle sedler op til de øverste ledige
-   pladser. De nye placeringer gemmes fælles, ligesom ved manuel flytning.
+   pladser og sorterer kalenderbegivenheder efter starttidspunkt.
+   De nye placeringer gemmes fælles, ligesom ved manuel flytning.
 7. Træk hvor som helst på sedlen til skraldespanden for at slette den uden bekræftelse.
    Sedlen krølles sammen og bevæger sig ind i skraldespanden, når sletningen
    er gennemført. Med tastatur bruges Tab til at vælge **Flyt til skraldespanden**

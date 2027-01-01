@@ -33,13 +33,14 @@ $pc_notes_access = array( 'calendar' );
 $calls = 0;
 pc_notes_assert( PC_Plugin_Controller_Notes::register( 'calendar', 'Kalender', static function () use ( &$calls ): array {
 	++$calls;
-	return array( array( 'id' => 'event-1', 'title' => 'Aftale', 'content' => 'Indhold' ) );
+	return array( array( 'id' => 'event-1', 'title' => 'Aftale', 'content' => 'Indhold', 'event_start' => 1798761600 ) );
 } ), 'Provider should register.' );
 pc_notes_assert( ! PC_Plugin_Controller_Notes::register( 'calendar', 'Duplicate', static fn(): array => array() ), 'Duplicate providers must be rejected.' );
 pc_notes_assert( PC_Plugin_Controller_Notes::register( 'other', 'Other', static fn(): array => array( array( 'id' => 'event-1', 'title' => 'Other', 'content' => '' ) ) ), 'Other provider should register.' );
 $result = PC_Plugin_Controller_Notes::get_notes();
 $key = hash( 'sha256', "calendar\0event-1" );
 pc_notes_assert( 1 === $calls && 1 === count( $result['notes'] ) && 'Aftale' === $result['notes'][ $key ]['title'], 'Only authorized providers may return notes.' );
+pc_notes_assert( 1798761600 === $result['notes'][ $key ]['event_start'], 'Event timestamps must pass through the controller.' );
 $pc_notes_user = 0;
 pc_notes_assert( array() === PC_Plugin_Controller_Notes::get_notes()['notes'] && 1 === $calls, 'No provider may run without local authentication.' );
 $pc_notes_user = 1;
@@ -50,4 +51,8 @@ PC_Plugin_Controller_Notes::register( 'broken', 'Broken', static fn(): WP_Error 
 $pc_notes_access[] = 'broken';
 $result = PC_Plugin_Controller_Notes::get_notes();
 pc_notes_assert( array( 'Source failed' ) === $result['errors'], 'Provider failures must be reported.' );
+PC_Plugin_Controller_Notes::register( 'invalid-date', 'Invalid date', static fn(): array => array( array( 'id' => 'event', 'title' => 'Event', 'content' => '', 'event_start' => 'invalid' ) ) );
+$pc_notes_access[] = 'invalid-date';
+$result = PC_Plugin_Controller_Notes::get_notes();
+pc_notes_assert( in_array( 'Notater fra Invalid date kunne ikke hentes.', $result['errors'], true ), 'Invalid event timestamps must be reported.' );
 echo "Plugin Controller notes tests passed.\n";

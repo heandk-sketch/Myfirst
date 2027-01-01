@@ -9,6 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/class-notater-football.php';
+
 class Notater_Board {
 	private const ACCESS_KEY = 'notater';
 	private const DB_VERSION = '7';
@@ -140,8 +142,11 @@ class Notater_Board {
 			'notater_show_savings_tip'       => self::SAVINGS_TIP_META_KEY,
 			'notater_show_biathlon'          => self::BIATHLON_META_KEY,
 		);
+		foreach ( Notater_Football::clubs() as $club ) {
+			$fields[ $club['meta'] ] = $club['meta'];
+		}
 		foreach ( $fields as $field => $meta_key ) {
-			if ( isset( $_POST[ $field ] ) && '1' === sanitize_key( wp_unslash( $_POST[ $field ] ) ) ) {
+			if ( isset( $_POST[ $field ] ) && is_string( $_POST[ $field ] ) && '1' === sanitize_key( wp_unslash( $_POST[ $field ] ) ) ) {
 				update_user_meta( $user_id, $meta_key, '1' );
 			} else {
 				delete_user_meta( $user_id, $meta_key );
@@ -213,9 +218,9 @@ class Notater_Board {
 			</header>
 			<p><?php esc_html_e( 'Du kan sætte dine egne sedler på opslagstavlen.', 'notater' ); ?></p>
 			<p><?php esc_html_e( 'Tavlen kan også vise kommende begivenheder fra kalenderen, hvis du har adgang til den.', 'notater' ); ?></p>
-			<p><?php esc_html_e( 'Under Abonnementer i menuen kan du vælge automatiske notater: dagens vejr fra DMI for Bagsværd eller Marielyst på Falster, dagens sparetip, nedtælling til skiskydning og nedtælling til næste ferie i kalenderen. Valget gælder kun dig.', 'notater' ); ?></p>
+			<p><?php esc_html_e( 'Under Abonnementer i menuen kan du vælge automatiske notater: dagens vejr fra DMI for Bagsværd eller Marielyst på Falster, dagens sparetip, nedtælling til skiskydning, fodboldklubber og nedtælling til næste ferie i kalenderen. Valget gælder kun dig.', 'notater' ); ?></p>
 			<p><?php esc_html_e( 'Når du flytter et notat, gemmes placeringen for alle.', 'notater' ); ?></p>
-			<p><?php esc_html_e( 'Knappen Ryk sedlerne sammen flytter sedlerne op, så tavlen fylder mindre.', 'notater' ); ?></p>
+			<p><?php esc_html_e( 'Knappen Ryk sedlerne sammen flytter sedlerne op og sorterer kalenderbegivenheder efter starttidspunkt.', 'notater' ); ?></p>
 			<p><a href="<?php echo esc_url( $this->board_url() ); ?>"><?php esc_html_e( 'Tilbage til tavlen', 'notater' ); ?></a></p>
 		</section>
 		<?php
@@ -247,6 +252,13 @@ class Notater_Board {
 					<legend><?php esc_html_e( 'Dagens vejr fra DMI', 'notater' ); ?></legend>
 					<label><input type="checkbox" name="notater_show_weather_bagsvaerd" value="1" <?php checked( $bagsvaerd ); ?> /> <?php esc_html_e( 'Bagsværd', 'notater' ); ?></label>
 					<label><input type="checkbox" name="notater_show_weather_marielyst" value="1" <?php checked( $marielyst ); ?> /> <?php esc_html_e( 'Marielyst på Falster', 'notater' ); ?></label>
+				</fieldset>
+				<fieldset>
+					<legend><?php esc_html_e( 'Fodboldklubber', 'notater' ); ?></legend>
+					<?php foreach ( Notater_Football::clubs() as $club ) : ?>
+						<label><input type="checkbox" name="<?php echo esc_attr( $club['meta'] ); ?>" value="1" <?php checked( '1' === get_user_meta( $user_id, $club['meta'], true ) ); ?> /> <?php echo esc_html( $club['name'] ); ?></label>
+					<?php endforeach; ?>
+					<p><?php esc_html_e( 'Næste kamp, seneste resultater og Premier League-tabellen. Kilde: ESPN.', 'notater' ); ?></p>
 				</fieldset>
 				<fieldset>
 					<legend><?php esc_html_e( 'Andet', 'notater' ); ?></legend>
@@ -295,6 +307,9 @@ class Notater_Board {
 			if ( null !== $race ) {
 				$notes[] = $race;
 			}
+		}
+		if ( $user_id && pc_local_user_can_access( self::ACCESS_KEY ) ) {
+			$notes = array_merge( $notes, Notater_Football::notes( $user_id ) );
 		}
 		return $notes;
 	}
@@ -934,7 +949,7 @@ class Notater_Board {
 		$can_delete = ! $is_live && ( ! $locked || (int) $note['user_id'] === pc_get_local_access_user_id() );
 		ob_start();
 		?>
-		<article class="notater-note" data-notater-id="<?php echo esc_attr( (string) $note['id'] ); ?>"<?php if ( $is_live ) : ?> data-notater-live="1"<?php endif; ?> data-layer="<?php echo esc_attr( (string) ( $note['layer_order'] ?? 0 ) ); ?>" style="--notater-note-layer: <?php echo esc_attr( (string) ( $note['layer_order'] ?? 0 ) ); ?>"<?php if ( isset( $note['position_x'], $note['position_y'] ) ) : ?> data-position-x="<?php echo esc_attr( (string) $note['position_x'] ); ?>" data-position-y="<?php echo esc_attr( (string) $note['position_y'] ); ?>"<?php endif; ?>>
+		<article class="notater-note" data-notater-id="<?php echo esc_attr( (string) $note['id'] ); ?>"<?php if ( $is_live ) : ?> data-notater-live="1"<?php endif; ?><?php if ( $is_live && isset( $note['event_start'] ) && is_int( $note['event_start'] ) ) : ?> data-event-start="<?php echo esc_attr( (string) $note['event_start'] ); ?>"<?php endif; ?> data-layer="<?php echo esc_attr( (string) ( $note['layer_order'] ?? 0 ) ); ?>" style="--notater-note-layer: <?php echo esc_attr( (string) ( $note['layer_order'] ?? 0 ) ); ?>"<?php if ( isset( $note['position_x'], $note['position_y'] ) ) : ?> data-position-x="<?php echo esc_attr( (string) $note['position_x'] ); ?>" data-position-y="<?php echo esc_attr( (string) $note['position_y'] ); ?>"<?php endif; ?>>
 			<span class="notater-magnet" aria-hidden="true"></span>
 			<h3 class="notater-note__title"><?php echo esc_html( $note_title ); ?></h3>
 			<?php if ( '' !== trim( $note['content'] ) ) : ?>
@@ -1036,24 +1051,26 @@ class Notater_Board {
 				<p class="notater-message notater-message--error" role="alert"><?php echo esc_html( $live_error ); ?></p>
 			<?php endif; ?>
 
-			<details class="notater-compose"<?php echo '' !== $this->error ? ' open' : ''; ?>>
-				<summary><?php esc_html_e( '+ Skriv et notat', 'notater' ); ?></summary>
-				<form class="notater-compose__form" method="post" action="<?php echo esc_url( $return_url ); ?>">
-					<label for="notater-note-title"><?php esc_html_e( 'Overskrift', 'notater' ); ?></label>
-					<input type="text" id="notater-note-title" name="notater_title" maxlength="120" value="<?php echo esc_attr( $this->draft_title ); ?>" required />
-					<label for="notater-content"><?php esc_html_e( 'Indhold (valgfrit)', 'notater' ); ?></label>
-					<textarea id="notater-content" name="notater_content" rows="5" maxlength="1000"><?php echo esc_textarea( $this->draft ); ?></textarea>
-					<label class="notater-compose__lock"><input type="checkbox" name="notater_locked" value="1" <?php checked( $this->draft_locked ); ?> /> <?php esc_html_e( 'Lås: Kun jeg kan slette notatet', 'notater' ); ?></label>
-					<p><?php esc_html_e( 'Alle med adgang til Notater kan se sedlen. Overskriften må højst have 120 tegn, og indholdet 1000 tegn.', 'notater' ); ?></p>
-					<input type="hidden" name="notater_action" value="add_note" />
-					<input type="hidden" name="notater_return_url" value="<?php echo esc_url( $return_url ); ?>" />
-					<?php wp_nonce_field( 'notater_add_' . $user_id, 'notater_nonce' ); ?>
-					<p class="notater-compose__error" role="alert" hidden></p>
-					<button type="submit"><?php esc_html_e( 'Sæt på tavlen', 'notater' ); ?></button>
-				</form>
-			</details>
+			<div class="notater-actions">
+				<details class="notater-compose"<?php echo '' !== $this->error ? ' open' : ''; ?>>
+					<summary><?php esc_html_e( '+ Skriv et notat', 'notater' ); ?></summary>
+					<form class="notater-compose__form" method="post" action="<?php echo esc_url( $return_url ); ?>">
+						<label for="notater-note-title"><?php esc_html_e( 'Overskrift', 'notater' ); ?></label>
+						<input type="text" id="notater-note-title" name="notater_title" maxlength="120" value="<?php echo esc_attr( $this->draft_title ); ?>" required />
+						<label for="notater-content"><?php esc_html_e( 'Indhold (valgfrit)', 'notater' ); ?></label>
+						<textarea id="notater-content" name="notater_content" rows="5" maxlength="1000"><?php echo esc_textarea( $this->draft ); ?></textarea>
+						<label class="notater-compose__lock"><input type="checkbox" name="notater_locked" value="1" <?php checked( $this->draft_locked ); ?> /> <?php esc_html_e( 'Lås: Kun jeg kan slette notatet', 'notater' ); ?></label>
+						<p><?php esc_html_e( 'Alle med adgang til Notater kan se sedlen. Overskriften må højst have 120 tegn, og indholdet 1000 tegn.', 'notater' ); ?></p>
+						<input type="hidden" name="notater_action" value="add_note" />
+						<input type="hidden" name="notater_return_url" value="<?php echo esc_url( $return_url ); ?>" />
+						<?php wp_nonce_field( 'notater_add_' . $user_id, 'notater_nonce' ); ?>
+						<p class="notater-compose__error" role="alert" hidden></p>
+						<button type="submit"><?php esc_html_e( 'Sæt på tavlen', 'notater' ); ?></button>
+					</form>
+				</details>
 
-			<button type="button" class="notater-pack" hidden><?php esc_html_e( 'Ryk sedlerne sammen', 'notater' ); ?></button>
+				<button type="button" class="notater-pack" hidden><?php esc_html_e( 'Ryk sedlerne sammen', 'notater' ); ?></button>
+			</div>
 
 			<p class="notater-live-status" role="status" aria-live="polite"></p>
 			<span class="notater-move-announcement" role="status" aria-live="polite"></span>
