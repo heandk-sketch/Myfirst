@@ -166,6 +166,19 @@
 	padding: 0.75rem 1.2rem;
 }
 
+.notater-pack:not([hidden]) {
+	background: #fff;
+	border: 1px solid #96aaa3;
+	border-radius: 999px;
+	color: #263d3d;
+	cursor: pointer;
+	display: block;
+	font: inherit;
+	margin: 0 0 0.75rem auto;
+	min-height: 2.75rem;
+	padding: 0.5rem 1rem;
+}
+
 .notater-move-announcement {
 	clip-path: inset(50%);
 	height: 1px;

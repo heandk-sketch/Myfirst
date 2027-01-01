@@ -19,6 +19,8 @@ Alle, der har adgang til Notater, kan se og oprette de samme tekstsedler.
    den bagerste seddel, flyttes de sedler, der ligger i vejen, nedad.
    Den flyttede seddel ligger øverst, også efter genindlæsning.
    Placeringen tilpasses skærmens bredde, så overlap også begrænses på mobil.
+   **Ryk sedlerne sammen** flytter alle sedler op til de øverste ledige
+   pladser. De nye placeringer gemmes fælles, ligesom ved manuel flytning.
 7. Træk hvor som helst på sedlen til skraldespanden for at slette den uden bekræftelse.
    Sedlen krølles sammen og bevæger sig ind i skraldespanden, når sletningen
    er gennemført. Med tastatur bruges Tab til at vælge **Flyt til skraldespanden**

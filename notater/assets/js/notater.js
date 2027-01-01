@@ -27,6 +27,10 @@
 		const moveAnnouncement = board.querySelector( '.notater-move-announcement' );
 		const noteList = board.querySelector( '.notater-notes' );
 		const surface = board.querySelector( '.notater-surface' );
+		const packButton = board.querySelector( '.notater-pack' );
+		if ( packButton ) {
+			packButton.addEventListener( 'click', packNotes );
+		}
 		const positions = new Map();
 		const savedPositions = new Map();
 		const noteLayers = new Map();
@@ -332,6 +336,131 @@
 			} );
 		}
 
+		// Saves all positions; an unconfirmed or conflicting save keeps the board locked until reload.
+		async function persistLayout( before, beforeLayers, finished ) {
+			applyLayers();
+			refreshPositions();
+			liveStatus.textContent = '';
+			moveAnnouncement.textContent = '';
+			const data = new FormData();
+			data.set( 'action', 'notater_move' );
+			data.set( 'notater_move_nonce', deleteSettings.dataset.moveNonce );
+			data.set( 'notater_positions', JSON.stringify( Array.from( positions, function ( entry ) {
+				const item = entry[ 0 ];
+				const current = entry[ 1 ];
+				const saved = savedPositions.get( item );
+				return { id: item.dataset.notaterId, old_x: saved ? saved.x : null, old_y: saved ? saved.y : null, x: current ? current.x : null, y: current ? current.y : null, old_layer: savedLayers.get( item ), layer: noteLayers.get( item ) };
+			} ) ) );
+			function finishSaving() {
+				savingLayout = false;
+				finished();
+				if ( layoutNeedsRefresh ) {
+					reconcileLayout();
+				}
+			}
+			let result;
+			try {
+				const response = await window.fetch( deleteSettings.dataset.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: data } );
+				result = await response.json();
+			} catch ( exception ) {
+				blockedMessage = deleteSettings.dataset.moveUncertain;
+				liveStatus.textContent = blockedMessage;
+				return;
+			}
+			if ( ! result || result.success !== true ) {
+				if ( result && result.success === false && result.data && typeof result.data.message === 'string' ) {
+					if ( result.data.code !== 'notater_move_uncertain' ) {
+						before.forEach( function ( value, item ) {
+							positions.set( item, value );
+						} );
+						beforeLayers.forEach( function ( value, item ) {
+							noteLayers.set( item, value );
+						} );
+						applyLayers();
+						refreshPositions();
+					}
+					liveStatus.textContent = result.data.message;
+					if ( result.data.code !== 'notater_move_uncertain' && result.data.code !== 'notater_move_conflict' ) {
+						finishSaving();
+					} else {
+						blockedMessage = result.data.message;
+					}
+				} else {
+					blockedMessage = deleteSettings.dataset.moveUncertain;
+					liveStatus.textContent = blockedMessage;
+				}
+				return;
+			}
+			positions.forEach( function ( value, item ) {
+				savedPositions.set( item, value );
+				savedLayers.set( item, noteLayers.get( item ) );
+			} );
+			moveAnnouncement.textContent = deleteSettings.dataset.moveAnnouncement;
+			finishSaving();
+		}
+
+		// Moves every note, in reading order, to the highest and then leftmost free spot.
+		async function packNotes() {
+			if ( savingLayout || deletingFromBoard || draggingNotes.size ) {
+				showBusy();
+				return;
+			}
+			if ( keyboardMove ) {
+				keyboardMove.cancel();
+			}
+			const gap = 16;
+			const before = new Map( positions );
+			const beforeLayers = new Map( noteLayers );
+			const ordered = Array.from( positions.keys(), noteRectangle ).sort( function ( a, b ) {
+				return a.top - b.top || a.left - b.left;
+			} );
+			const placed = [];
+			for ( const item of ordered ) {
+				const note = item.note;
+				const width = note.offsetWidth;
+				const height = note.offsetHeight;
+				const columns = [ 0 ].concat( placed.map( function ( other ) {
+					return other.right + gap;
+				} ) ).filter( function ( x ) {
+					return x === 0 || x + width <= noteList.clientWidth;
+				} ).sort( function ( a, b ) {
+					return a - b;
+				} );
+				const rows = [ 0 ].concat( placed.map( function ( other ) {
+					return other.bottom + gap;
+				} ) ).sort( function ( a, b ) {
+					return a - b;
+				} );
+				let spot = null;
+				for ( const y of rows ) {
+					const x = columns.find( function ( left ) {
+						return placed.every( function ( other ) {
+							return left + width + gap <= other.left || left >= other.right + gap || y + height + gap <= other.top || y >= other.bottom + gap;
+						} );
+					} );
+					if ( x !== undefined ) {
+						spot = { x: x, y: y };
+						break;
+					}
+				}
+				if ( ! spot || spot.y > 10000 ) {
+					before.forEach( function ( value, other ) {
+						positions.set( other, value );
+					} );
+					refreshPositions();
+					liveStatus.textContent = deleteSettings.dataset.moveNoSpace;
+					return;
+				}
+				placed.push( { left: spot.x, top: spot.y, right: spot.x + width, bottom: spot.y + height } );
+				positions.set( note, positionFromPixels( note, spot.x, spot.y ) );
+			}
+			savingLayout = true;
+			packButton.disabled = true;
+			await persistLayout( before, beforeLayers, function () {
+				packButton.disabled = false;
+			} );
+		}
+
 		function setupMovement( note ) {
 			const form = note.querySelector( '.notater-note__delete' );
 			const handle = note.querySelector( '.notater-note__drag' );
@@ -355,6 +484,9 @@
 			const initial = note.dataset.positionX !== undefined && note.dataset.positionY !== undefined && Number.isInteger( x ) && x >= 0 && x <= 10000 && Number.isInteger( y ) && y >= 0 && y <= 10000 ? { x: x, y: y } : null;
 			const layer = Number( note.dataset.layer || 0 );
 			positions.set( note, initial );
+			if ( packButton ) {
+				packButton.hidden = false;
+			}
 			savedPositions.set( note, initial );
 			noteLayers.set( note, layer );
 			savedLayers.set( note, layer );
@@ -393,72 +525,16 @@
 				if ( handle ) {
 					handle.disabled = true;
 				}
-				applyLayers();
-				refreshPositions();
-				liveStatus.textContent = '';
-				moveAnnouncement.textContent = '';
-				const data = new FormData();
-				data.set( 'action', 'notater_move' );
-				data.set( 'notater_move_nonce', deleteSettings.dataset.moveNonce );
-				data.set( 'notater_positions', JSON.stringify( Array.from( positions, function ( entry ) {
-					const item = entry[ 0 ];
-					const current = entry[ 1 ];
-					const saved = savedPositions.get( item );
-					return { id: item.dataset.notaterId, old_x: saved ? saved.x : null, old_y: saved ? saved.y : null, x: current ? current.x : null, y: current ? current.y : null, old_layer: savedLayers.get( item ), layer: noteLayers.get( item ) };
-				} ) ) );
-				function finishSaving() {
+				await persistLayout( before, beforeLayers, function () {
 					savingPosition = false;
-					savingLayout = false;
 					moveButton.disabled = false;
 					if ( handle ) {
 						handle.disabled = false;
 					}
-					if ( layoutNeedsRefresh ) {
-						reconcileLayout();
-					}
 					if ( focusAfter ) {
 						moveButton.focus();
 					}
-				}
-				let result;
-				try {
-					const response = await window.fetch( deleteSettings.dataset.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: data } );
-					result = await response.json();
-				} catch ( exception ) {
-					blockedMessage = deleteSettings.dataset.moveUncertain;
-					liveStatus.textContent = blockedMessage;
-					return;
-				}
-				if ( ! result || result.success !== true ) {
-					if ( result && result.success === false && result.data && typeof result.data.message === 'string' ) {
-						if ( result.data.code !== 'notater_move_uncertain' ) {
-							before.forEach( function ( value, item ) {
-								positions.set( item, value );
-							} );
-							beforeLayers.forEach( function ( value, item ) {
-								noteLayers.set( item, value );
-							} );
-							applyLayers();
-							refreshPositions();
-						}
-						liveStatus.textContent = result.data.message;
-						if ( result.data.code !== 'notater_move_uncertain' && result.data.code !== 'notater_move_conflict' ) {
-							finishSaving();
-						} else {
-							blockedMessage = result.data.message;
-						}
-					} else {
-						blockedMessage = deleteSettings.dataset.moveUncertain;
-						liveStatus.textContent = blockedMessage;
-					}
-					return;
-				}
-				positions.forEach( function ( value, item ) {
-					savedPositions.set( item, value );
-					savedLayers.set( item, noteLayers.get( item ) );
 				} );
-				moveAnnouncement.textContent = deleteSettings.dataset.moveAnnouncement;
-				finishSaving();
 			}
 
 			async function removeNote() {

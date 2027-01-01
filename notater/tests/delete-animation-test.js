@@ -94,7 +94,8 @@ function createBoard( response, reducedMotion = false, withTrash = false, option
 		return { finished: Promise.resolve() };
 	};
 	dialog.children[ '.notater-dialog__close' ] = new Element();
-	board.children = { '.notater-dialog': dialog, '.notater-delete-settings': settings, '.notater-trash': trash, '.notater-live-status': status, '.notater-move-announcement': moveAnnouncement, '.notater-notes': list, '.notater-surface': surface };
+	const packButton = new Element();
+	board.children = { '.notater-pack': packButton, '.notater-dialog': dialog, '.notater-delete-settings': settings, '.notater-trash': trash, '.notater-live-status': status, '.notater-move-announcement': moveAnnouncement, '.notater-notes': list, '.notater-surface': surface };
 	if ( withTrash ) {
 		trashDialog.dataset = { nonce: 'nonce', loading: 'Henter', empty: 'Tom', restore: 'Gendan', locked: 'Låst', uncertain: 'Kontrollér', readError: 'Fejl' };
 		trashDialog.children = { '.notater-trash-dialog__status': trashStatus, '.notater-trash-dialog__list': trashList, '.notater-trash-dialog__close': trashClose };
@@ -125,7 +126,7 @@ function createBoard( response, reducedMotion = false, withTrash = false, option
 	};
 	const script = fs.readFileSync( path.join( __dirname, '..', 'assets', 'js', 'notater.js' ), 'utf8' );
 	vm.runInNewContext( script, { document, window, FormData: FormDataStub } );
-	return { note, others, handle, moveButton, trash, status, moveAnnouncement, list, windowListeners, animations, trashDialog, trashStatus, trashList, requests, wasReloaded: () => reloaded };
+	return { note, others, packButton, handle, moveButton, trash, status, moveAnnouncement, list, windowListeners, animations, trashDialog, trashStatus, trashList, requests, wasReloaded: () => reloaded };
 }
 
 test( 'the note travels to the bin without confirmation while crumpling', async () => {
@@ -232,6 +233,17 @@ test( 'dragging can begin anywhere on the note without triggering its click', ()
 	note.listeners.click( { preventDefault: () => { prevented = true; }, stopImmediatePropagation: () => { stopped = true; } } );
 	assert.equal( prevented && stopped, true );
 	assert.equal( note.style.translate, '' );
+} );
+
+test( 'packing moves notes together and up and saves the shared positions', async () => {
+	const board = createBoard( { success: true }, false, false, {
+		position: { positionX: '5000', positionY: '600' },
+		others: [ { id: '8', left: 0, top: 900, width: 350, height: 80, position: { positionX: '0', positionY: '900' } } ],
+	} );
+	await board.packButton.listeners.click();
+	const saved = JSON.parse( board.requests[ 0 ].notater_positions );
+	assert.deepEqual( saved.map( ( item ) => [ item.id, item.x, item.y ] ), [ [ '7', 0, 0 ], [ '8', 0, 96 ] ] );
+	assert.equal( board.packButton.disabled, false );
 } );
 
 test( 'dragging onto the board saves a shared position', async () => {

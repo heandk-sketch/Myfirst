@@ -99,7 +99,7 @@ class Notater_Board {
 			pc_register_note_provider( self::ACCESS_KEY, __( 'Abonnement', 'notater' ), array( $this, 'subscription_notes' ) );
 		}
 		add_action( 'init', array( $this, 'handle_submission' ) );
-		add_action( 'init', array( $this, 'handle_subscriptions' ) );
+		add_action( 'init', array( $this, 'handle_subscriptions' ) );
 		add_action( 'wp_ajax_notater_create', array( $this, 'handle_ajax_submission' ) );
 		add_action( 'wp_ajax_nopriv_notater_create', array( $this, 'handle_ajax_submission' ) );
 		add_action( 'wp_ajax_notater_delete', array( $this, 'handle_ajax_delete' ) );
@@ -215,6 +215,7 @@ class Notater_Board {
 			<p><?php esc_html_e( 'Tavlen kan også vise kommende begivenheder fra kalenderen, hvis du har adgang til den.', 'notater' ); ?></p>
 			<p><?php esc_html_e( 'Under Abonnementer i menuen kan du vælge automatiske notater: dagens vejr fra DMI for Bagsværd eller Marielyst på Falster, dagens sparetip, nedtælling til skiskydning og nedtælling til næste ferie i kalenderen. Valget gælder kun dig.', 'notater' ); ?></p>
 			<p><?php esc_html_e( 'Når du flytter et notat, gemmes placeringen for alle.', 'notater' ); ?></p>
+			<p><?php esc_html_e( 'Knappen Ryk sedlerne sammen flytter sedlerne op, så tavlen fylder mindre.', 'notater' ); ?></p>
 			<p><a href="<?php echo esc_url( $this->board_url() ); ?>"><?php esc_html_e( 'Tilbage til tavlen', 'notater' ); ?></a></p>
 		</section>
 		<?php
@@ -1051,6 +1052,8 @@ class Notater_Board {
 					<button type="submit"><?php esc_html_e( 'Sæt på tavlen', 'notater' ); ?></button>
 				</form>
 			</details>
+
+			<button type="button" class="notater-pack" hidden><?php esc_html_e( 'Ryk sedlerne sammen', 'notater' ); ?></button>
 
 			<p class="notater-live-status" role="status" aria-live="polite"></p>
 			<span class="notater-move-announcement" role="status" aria-live="polite"></span>
