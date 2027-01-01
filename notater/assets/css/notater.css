@@ -15,7 +15,9 @@
 }
 
 .notater-menu {
+	position: relative;
 	text-align: right;
+	z-index: 1;
 }
 
 .notater-menu .pc-app-menu__links {
@@ -312,6 +314,7 @@
 	border: 1px solid #b1c2bc;
 	border-radius: 1.2rem;
 	box-shadow: inset 0 1px 5px rgb(255 255 255 / 80%), 0 12px 30px rgb(38 61 61 / 16%);
+	isolation: isolate;
 	min-height: 23rem;
 	padding: clamp(1.25rem, 4vw, 3rem);
 }
