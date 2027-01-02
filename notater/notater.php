@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Notater
  * Description:       En fælles opslagstavle til lokale Plugin Controller-brugere.
- * Version:           0.14.2
+ * Version:           0.15.3
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * License:           GPL-2.0-or-later
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 define( 'NOTATER_PLUGIN_FILE', __FILE__ );
 define( 'NOTATER_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'NOTATER_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
-define( 'NOTATER_VERSION', '0.14.2' );
+define( 'NOTATER_VERSION', '0.15.3' );
 
 require_once NOTATER_PLUGIN_DIR . 'includes/class-notater-board.php';
 

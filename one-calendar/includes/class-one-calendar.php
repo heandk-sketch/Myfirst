@@ -93,7 +93,7 @@ class CM_Calendar {
 	/**
 	 * Supplies one live note per upcoming calendar occurrence.
 	 *
-	 * @return array<int, array{id: string, title: string, content: string, event_start?: int}>|WP_Error
+	 * @return array<int, array{id: string, title: string, content: string, background_color: string, event_start?: int}>|WP_Error
 	 */
 	public function live_notes(): array|WP_Error {
 		if ( ! pc_get_local_access_user_id() || ! pc_local_user_can_access( self::ACCESS_KEY ) ) {
@@ -121,6 +121,8 @@ class CM_Calendar {
 			$utc = new DateTimeZone( 'UTC' );
 			$events = self::events( self::fetch_calendar( $account, $start->setTimezone( $utc ), $end->setTimezone( $utc ) ), $start, $end );
 			$notes = array();
+			$owners = self::owners();
+			$event_owners = array();
 			foreach ( $events as $event ) {
 				if ( $event['end'] <= $now || $event['start'] >= $end ) {
 					continue;
@@ -141,15 +143,17 @@ Slut: %2$s', 'controller-calendar' ),
 				if ( '' !== trim( $event['place'] ) ) {
 					$content .= "\n" . sprintf( __( 'Sted: %s', 'controller-calendar' ), $event['place'] );
 				}
+				list( , , $owner ) = self::event_owner( $event, $account_id, $owners, $event_owners );
 				$notes[] = array(
-					'id'      => hash( 'sha256', $account_id . "\0" . $event['url'] . "\0" . $event['uid'] . "\0" . $event['start']->format( 'U' ) ),
-					'title'   => $event_start->format( 'j/n' ) . ' - ' . $event['title'],
-					'content' => $content,
-					'event_start' => $event_start->getTimestamp(),
+					'id'               => hash( 'sha256', $account_id . "\0" . $event['url'] . "\0" . $event['uid'] . "\0" . $event['start']->format( 'U' ) ),
+					'title'            => $event_start->format( 'j/n' ) . ' - ' . $event['title'],
+					'content'          => $content,
+					'event_start'      => $event_start->getTimestamp(),
+					'background_color' => $owner ? $owner['color'] : '#c6def9',
 				);
 			}
 			if ( function_exists( 'pc_has_note_subscription' ) && pc_has_note_subscription( 'holiday_countdown' ) ) {
-				$countdown = self::holiday_countdown( $account, $account_id, $start );
+				$countdown = self::holiday_countdown( $account, $account_id, $start, $owners, $event_owners );
 				if ( null !== $countdown ) {
 					$notes[] = $countdown;
 				}
@@ -165,9 +169,9 @@ Slut: %2$s', 'controller-calendar' ),
 	 * Counts down to the next event within a year with "ferie" in its title.
 	 * A failure here must not hide the ordinary calendar notes.
 	 *
-	 * @return array{id: string, title: string, content: string}|null
+	 * @return array{id: string, title: string, content: string, background_color: string}|null
 	 */
-	private static function holiday_countdown( array $account, string $account_id, DateTimeImmutable $today ): ?array {
+	private static function holiday_countdown( array $account, string $account_id, DateTimeImmutable $today, array $owners, array &$event_owners ): ?array {
 		$holiday = array();
 		try {
 			$from = $today->modify( '+1 day' );
@@ -178,10 +182,12 @@ Slut: %2$s', 'controller-calendar' ),
 				if ( $event['start'] < $from || false === stripos( $event['title'], 'ferie' ) ) {
 					continue;
 				}
+				list( , , $owner ) = self::event_owner( $event, $account_id, $owners, $event_owners );
 				$holiday = array(
 					'id'    => hash( 'sha256', $account_id . "\0" . $event['uid'] . "\0" . $event['start']->format( 'U' ) ),
 					'title' => $event['title'],
 					'start' => $event['start']->setTimezone( wp_timezone() )->format( 'Y-m-d' ),
+					'color' => $owner ? $owner['color'] : '#c6def9',
 				);
 				break;
 			}
@@ -196,9 +202,10 @@ Slut: %2$s', 'controller-calendar' ),
 		$days = (int) $today->diff( $start )->days;
 		$format = 1 === $days ? __( '%1$s - %2$d dag til %3$s', 'controller-calendar' ) : __( '%1$s - %2$d dage til %3$s', 'controller-calendar' );
 		return array(
-			'id'      => 'countdown-' . $holiday['id'],
-			'title'   => sprintf( $format, $start->format( 'j/n' ), $days, $holiday['title'] ),
-			'content' => sprintf( __( 'Start: %s', 'controller-calendar' ), wp_date( get_option( 'date_format' ), $start->getTimestamp(), wp_timezone() ) ),
+			'id'               => 'countdown-' . $holiday['id'],
+			'title'            => sprintf( $format, $start->format( 'j/n' ), $days, $holiday['title'] ),
+			'content'          => sprintf( __( 'Start: %s', 'controller-calendar' ), wp_date( get_option( 'date_format' ), $start->getTimestamp(), wp_timezone() ) ),
+			'background_color' => $holiday['color'],
 		);
 	}
 
@@ -226,6 +233,21 @@ Slut: %2$s', 'controller-calendar' ),
 			}
 		}
 		return $owners;
+	}
+
+	/**
+	 * @param array<string, mixed> $event Calendar occurrence.
+	 * @param array<string, array{name: string, color: string}> $owners Available owners.
+	 * @param array<string, mixed> $event_owners Cached owner keys by series.
+	 * @return array{0: string, 1: string, 2: array{name: string, color: string}|null}
+	 */
+	private static function event_owner( array $event, string $account_id, array $owners, array &$event_owners ): array {
+		$key = '' !== $account_id && isset( $event['uid'] ) && '' !== $event['uid'] ? hash( 'sha256', $account_id . "\0" . $event['uid'] ) : '';
+		if ( '' !== $key && ! array_key_exists( $key, $event_owners ) ) {
+			$event_owners[ $key ] = get_option( 'cm_calendar_owner_' . $key, '' );
+		}
+		$owner_key = '' !== $key && is_string( $event_owners[ $key ] ) ? $event_owners[ $key ] : '';
+		return array( $key, $owner_key, $owners[ $owner_key ] ?? null );
 	}
 
 	/**
@@ -1158,12 +1180,7 @@ Slut: %2$s', 'controller-calendar' ),
 				}
 				++$day_event_count;
 				$when = $event['all_day'] ? __( 'Hele dagen', 'controller-calendar' ) : ( $event['start'] < $day ? __( 'Fortsætter', 'controller-calendar' ) : wp_date( 'H:i', $event['start']->getTimestamp(), wp_timezone() ) );
-				$key = '' !== $account_id && isset( $event['uid'] ) && '' !== $event['uid'] ? hash( 'sha256', $account_id . "\0" . $event['uid'] ) : '';
-				if ( '' !== $key && ! array_key_exists( $key, $event_owners ) ) {
-					$event_owners[ $key ] = get_option( 'cm_calendar_owner_' . $key, '' );
-				}
-				$owner_key = '' !== $key && is_string( $event_owners[ $key ] ) ? $event_owners[ $key ] : '';
-				$owner = $owners[ $owner_key ] ?? null;
+				list( $key, $owner_key, $owner ) = self::event_owner( $event, $account_id, $owners, $event_owners );
 				$color = $owner ? $owner['color'] : '#c6def9';
 				$owner_name = $owner ? $owner['name'] : ( '' !== $owner_key ? __( 'Ejer ikke længere tilgængelig', 'controller-calendar' ) : __( 'Ingen ejer', 'controller-calendar' ) );
 				$instance = $event['start']->format( 'U' );

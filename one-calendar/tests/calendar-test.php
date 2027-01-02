@@ -253,6 +253,18 @@ $live = $calendar->live_notes();
 $live_prefix = $future->setTimezone( wp_timezone() )->format( 'j/n' ) . ' - ';
 cm_test_assert( 1 === count( $live ) && $live_prefix . '<script>Event</script>' === $live[0]['title'] && str_contains( $live[0]['content'], '<script>Place</script>' ), 'A timed event note title must start with its local start date.' );
 cm_test_assert( $future->getTimestamp() === $live[0]['event_start'], 'A calendar note must include its actual start timestamp.' );
+cm_test_assert( '#c6def9' === $live[0]['background_color'], 'An unassigned event must use the calendar fallback colour.' );
+$live_owner_key = 'cm_calendar_owner_' . hash( 'sha256', $account_id . "\0test" );
+$cm_test_options[ $live_owner_key ] = 'user-1';
+cm_test_assert( '#b12233' === $calendar->live_notes()[0]['background_color'], 'A live note must use its event owner colour.' );
+$cm_test_options['cm_calendar_owner_colors']['user-1'] = '#102030';
+cm_test_assert( '#102030' === $calendar->live_notes()[0]['background_color'], 'Changing an owner colour must update the note.' );
+$cm_test_options[ $live_owner_key ] = 'user-2';
+cm_test_assert( '#128855' === $calendar->live_notes()[0]['background_color'], 'Changing an event owner must update the note.' );
+$cm_test_options[ $live_owner_key ] = 'user-999';
+cm_test_assert( '#c6def9' === $calendar->live_notes()[0]['background_color'], 'An unavailable owner must use the calendar fallback colour.' );
+unset( $cm_test_options[ $live_owner_key ] );
+$cm_test_options['cm_calendar_owner_colors']['user-1'] = '#b12233';
 $live_id = $live[0]['id'];
 $cm_test_access = false;
 $cm_test_requests = array();
@@ -280,6 +292,8 @@ $live_ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\n"
 	. "BEGIN:VEVENT\r\nUID:past\r\nDTSTART;VALUE=DATE:" . $today->modify( '-1 day' )->format( 'Ymd' ) . "\r\nDTEND;VALUE=DATE:" . $today->format( 'Ymd' ) . "\r\nSUMMARY:Past\r\nEND:VEVENT\r\n"
 	. "BEGIN:VEVENT\r\nUID:outside\r\nDTSTART;VALUE=DATE:" . $today->modify( '+7 days' )->format( 'Ymd' ) . "\r\nDTEND;VALUE=DATE:" . $today->modify( '+8 days' )->format( 'Ymd' ) . "\r\nSUMMARY:Outside\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
 $cm_test_xml = '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:propstat><d:prop><c:calendar-data>' . htmlspecialchars( $live_ics, ENT_XML1, 'UTF-8' ) . '</c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>';
+$repeat_owner_key = 'cm_calendar_owner_' . hash( 'sha256', $account_id . "\0repeat" );
+$cm_test_options[ $repeat_owner_key ] = 'user-2';
 $live = $calendar->live_notes();
 cm_test_assert( array(
 	$today->modify( '-1 day' )->format( 'j/n' ) . ' - Ongoing',
@@ -287,6 +301,8 @@ cm_test_assert( array(
 	$today->modify( '+1 day' )->format( 'j/n' ) . ' - Repeat',
 	$today->modify( '+2 days' )->format( 'j/n' ) . ' - Repeat',
 ) === array_column( $live, 'title' ) && 4 === count( array_unique( array_column( $live, 'id' ) ) ), 'Ongoing, all-day and recurring notes must show each occurrence start date.' );
+cm_test_assert( array( '#c6def9', '#c6def9', '#128855', '#128855' ) === array_column( $live, 'background_color' ), 'Each recurring occurrence must use its series owner colour.' );
+unset( $cm_test_options[ $repeat_owner_key ] );
 $cm_test_period = '2w';
 cm_test_assert( in_array( $today->modify( '+7 days' )->format( 'j/n' ) . ' - Outside', array_column( $calendar->live_notes(), 'title' ), true ), 'A longer chosen period must include later events.' );
 $cm_test_period = '';
@@ -298,8 +314,12 @@ $holiday_ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\n"
 	. "BEGIN:VEVENT\r\nUID:ongoing-holiday\r\nDTSTART;VALUE=DATE:" . $today->format( 'Ymd' ) . "\r\nDTEND;VALUE=DATE:" . $today->modify( '+2 days' )->format( 'Ymd' ) . "\r\nSUMMARY:Juleferie\r\nEND:VEVENT\r\n"
 	. "BEGIN:VEVENT\r\nUID:next-holiday\r\nDTSTART;VALUE=DATE:" . $holiday_start->format( 'Ymd' ) . "\r\nDTEND;VALUE=DATE:" . $holiday_start->modify( '+7 days' )->format( 'Ymd' ) . "\r\nSUMMARY:Vinterferie\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
 $cm_test_xml = '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:propstat><d:prop><c:calendar-data>' . htmlspecialchars( $holiday_ics, ENT_XML1, 'UTF-8' ) . '</c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>';
+$holiday_owner_key = 'cm_calendar_owner_' . hash( 'sha256', $account_id . "\0next-holiday" );
+$cm_test_options[ $holiday_owner_key ] = 'user-1';
 $live = $calendar->live_notes();
 cm_test_assert( $holiday_start->format( 'j/n' ) . ' - 12 dage til Vinterferie' === $live[ count( $live ) - 1 ]['title'], 'Subscribers must see a countdown to the next holiday that has not started.' );
+cm_test_assert( '#b12233' === $live[ count( $live ) - 1 ]['background_color'], 'The holiday countdown must use the selected holiday owner colour.' );
+unset( $cm_test_options[ $holiday_owner_key ] );
 $cm_test_subscribed = false;
 cm_test_assert( ! str_contains( implode( ' ', array_column( $calendar->live_notes(), 'title' ) ), 'dage til' ), 'The countdown must require a subscription.' );
 $cm_test_xml = $original_xml;

@@ -83,6 +83,8 @@ $callback )`, hvor slug er pluginets adgangsnøgle. Callbacken returnerer en
 liste med `id`, `title` og `content` som strenge eller `WP_Error` ved fejl.
 Kalenderbegivenheder kan desuden angive `event_start` som et Unix-tidsstempel
 (heltal), så tavlen kan sortere dem kronologisk.
+En kilde kan også angive `background_color` som en sekscifret hex-farve, f.eks.
+`#123456`. Ugyldige farver afvises som en fejl fra kilden.
 ID skal være stabilt og entydigt inden for kilden. Controlleren kalder kun kilder,
 som den aktuelle lokale bruger har adgang til; kilden skal selv kontrollere
 eventuelle yderligere rettigheder, før den henter data.

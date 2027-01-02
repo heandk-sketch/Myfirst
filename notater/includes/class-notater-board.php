@@ -936,6 +936,19 @@ class Notater_Board {
 	}
 
 	/**
+	 * Selects the higher-contrast black or white text for a six-digit sRGB color.
+	 */
+	private static function note_foreground( string $color ): string {
+		$channels = array();
+		foreach ( array( 1, 3, 5 ) as $offset ) {
+			$channel = hexdec( substr( $color, $offset, 2 ) ) / 255;
+			$channels[] = $channel <= 0.04045 ? $channel / 12.92 : ( ( $channel + 0.055 ) / 1.055 ) ** 2.4;
+		}
+		$luminance = 0.2126 * $channels[0] + 0.7152 * $channels[1] + 0.0722 * $channels[2];
+		return $luminance >= 0.1791287847 ? '#000000' : '#ffffff';
+	}
+
+	/**
 	 * Renders one note for both the board and newly saved notes.
 	 *
 	 * @param array<string, mixed> $note Saved note.
@@ -947,9 +960,18 @@ class Notater_Board {
 		$author     = $is_live ? false : get_userdata( (int) $note['user_id'] );
 		$locked     = 1 === (int) $note['is_locked'];
 		$can_delete = ! $is_live && ( ! $locked || (int) $note['user_id'] === pc_get_local_access_user_id() );
+		$background = '';
+		if ( $is_live && array_key_exists( 'background_color', $note ) ) {
+			if ( is_string( $note['background_color'] ) && preg_match( '/^#[0-9a-f]{6}$/iD', $note['background_color'] ) ) {
+				$background = $note['background_color'];
+			} else {
+				error_log( 'Notater: invalid live note background colour.' );
+			}
+		}
+		$foreground = '' !== $background ? self::note_foreground( $background ) : '';
 		ob_start();
 		?>
-		<article class="notater-note" data-notater-id="<?php echo esc_attr( (string) $note['id'] ); ?>"<?php if ( $is_live ) : ?> data-notater-live="1"<?php endif; ?><?php if ( $is_live && isset( $note['event_start'] ) && is_int( $note['event_start'] ) ) : ?> data-event-start="<?php echo esc_attr( (string) $note['event_start'] ); ?>"<?php endif; ?> data-layer="<?php echo esc_attr( (string) ( $note['layer_order'] ?? 0 ) ); ?>" style="--notater-note-layer: <?php echo esc_attr( (string) ( $note['layer_order'] ?? 0 ) ); ?>"<?php if ( isset( $note['position_x'], $note['position_y'] ) ) : ?> data-position-x="<?php echo esc_attr( (string) $note['position_x'] ); ?>" data-position-y="<?php echo esc_attr( (string) $note['position_y'] ); ?>"<?php endif; ?>>
+		<article class="notater-note" data-notater-id="<?php echo esc_attr( (string) $note['id'] ); ?>"<?php if ( $is_live ) : ?> data-notater-live="1"<?php endif; ?><?php if ( $is_live && isset( $note['event_start'] ) && is_int( $note['event_start'] ) ) : ?> data-event-start="<?php echo esc_attr( (string) $note['event_start'] ); ?>"<?php endif; ?><?php if ( '' !== $background ) : ?> data-notater-foreground="<?php echo esc_attr( $foreground ); ?>"<?php endif; ?> data-layer="<?php echo esc_attr( (string) ( $note['layer_order'] ?? 0 ) ); ?>" style="--notater-note-layer: <?php echo esc_attr( (string) ( $note['layer_order'] ?? 0 ) ); ?>;<?php if ( '' !== $background ) : ?> background-color: <?php echo esc_attr( $background ); ?>; --notater-note-foreground: <?php echo esc_attr( $foreground ); ?>; --notater-accent: <?php echo esc_attr( $foreground ); ?>;<?php endif; ?>"<?php if ( isset( $note['position_x'], $note['position_y'] ) ) : ?> data-position-x="<?php echo esc_attr( (string) $note['position_x'] ); ?>" data-position-y="<?php echo esc_attr( (string) $note['position_y'] ); ?>"<?php endif; ?>>
 			<span class="notater-magnet" aria-hidden="true"></span>
 			<h3 class="notater-note__title"><?php echo esc_html( $note_title ); ?></h3>
 			<?php if ( '' !== trim( $note['content'] ) ) : ?>

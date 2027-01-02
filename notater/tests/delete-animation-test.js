@@ -43,7 +43,7 @@ function createBoard( response, reducedMotion = false, withTrash = false, option
 	const dialog = new Element();
 	const trash = new Element( { left: 200, top: 300, width: 40, height: 40 } );
 	const icon = new Element( { left: 200, top: 300, width: 40, height: 40 } );
-	const note = new Element( { left: 20, top: 40, width: 100, height: 80 } );
+	const note = new Element( { left: 20, top: 40, width: options.rectWidth || 100, height: options.rectHeight || 80 } );
 	const handle = new Element();
 	const moveButton = new Element();
 	const form = new Element();
@@ -72,10 +72,10 @@ function createBoard( response, reducedMotion = false, withTrash = false, option
 	note.offsetTop = 40;
 	note.offsetWidth = 100;
 	note.offsetHeight = 80;
-	list.clientWidth = 400;
+	list.clientWidth = options.boardWidth || 400;
 	note.parentElement = list;
 	const others = ( options.others || [] ).map( ( data ) => {
-		const item = new Element( { left: data.left, top: data.top, width: data.width, height: data.height } );
+		const item = new Element( { left: data.left, top: data.top, width: data.rectWidth || data.width, height: data.rectHeight || data.height } );
 		item.offsetLeft = data.left;
 		item.offsetTop = data.top;
 		item.offsetWidth = data.width;
@@ -242,7 +242,10 @@ test( 'packing moves notes together and up and saves the shared positions', asyn
 	} );
 	await board.packButton.listeners.click();
 	const saved = JSON.parse( board.requests[ 0 ].notater_positions );
-	assert.deepEqual( saved.map( ( item ) => [ item.id, item.x, item.y ] ), [ [ '7', 0, 0 ], [ '8', 0, 96 ] ] );
+	assert.deepEqual( [ saved[0].id, saved[0].x, saved[0].y ], [ '7', 0, 0 ] );
+	assert.equal( saved[1].id, '8' );
+	assert.equal( saved[1].x, 0 );
+	assert.ok( saved[1].y >= 72 && saved[1].y < 80, 'Packed notes should overlap by no more than 10%.' );
 	assert.equal( board.packButton.disabled, false );
 } );
 
@@ -259,8 +262,10 @@ test( 'packing sorts calendar notes chronologically without backfilling ahead of
 	const saved = JSON.parse( board.requests[ 0 ].notater_positions );
 	const byId = Object.fromEntries( saved.map( ( item ) => [ item.id, item ] ) );
 	assert.deepEqual( [ byId['9'].x, byId['9'].y ], [ 0, 0 ] );
-	assert.deepEqual( [ byId['8'].x, byId['8'].y ], [ 0, 96 ] );
-	assert.deepEqual( [ byId['7'].x, byId['7'].y ], [ 0, 192 ] );
+	assert.equal( byId['8'].x, 0 );
+	assert.ok( byId['8'].y >= 72 && byId['8'].y < 80 );
+	assert.equal( byId['7'].x, 0 );
+	assert.ok( byId['7'].y > byId['8'].y && byId['7'].y < 160 );
 } );
 
 test( 'packing keeps non-calendar notes in their existing relative order', async () => {
@@ -277,9 +282,53 @@ test( 'packing keeps non-calendar notes in their existing relative order', async
 	const saved = JSON.parse( board.requests[ 0 ].notater_positions );
 	const byId = Object.fromEntries( saved.map( ( item ) => [ item.id, item ] ) );
 	assert.deepEqual( [ byId['9'].x, byId['9'].y ], [ 0, 0 ] );
-	assert.deepEqual( [ byId['8'].x, byId['8'].y ], [ 3867, 0 ] );
-	assert.deepEqual( [ byId['7'].x, byId['7'].y ], [ 7733, 0 ] );
-	assert.deepEqual( [ byId['10'].x, byId['10'].y ], [ 0, 96 ] );
+	assert.ok( byId['8'].x > byId['9'].x && byId['7'].x > byId['8'].x && byId['10'].x > byId['7'].x );
+	assert.deepEqual( [ byId['8'].y, byId['7'].y, byId['10'].y ], [ 0, 0, 0 ] );
+} );
+
+test( 'packing respects ten percent for mixed sizes and rotated bounds on phone and desktop', async () => {
+	for ( const boardWidth of [ 180, 400 ] ) {
+		const board = createBoard( { success: true }, false, false, {
+			boardWidth,
+			rectWidth: 104,
+			rectHeight: 84,
+			others: [
+				{ id: '8', left: 0, top: 200, width: 150, height: 120, rectWidth: 156, rectHeight: 126 },
+				{ id: '9', left: 0, top: 400, width: 80, height: 70, rectWidth: 84, rectHeight: 74 },
+				{ id: '10', left: 0, top: 600, width: 130, height: 60, rectWidth: 134, rectHeight: 64 },
+			],
+		} );
+		await board.packButton.listeners.click();
+		assert.equal( board.requests.length, 1 );
+		const saved = JSON.parse( board.requests[ 0 ].notater_positions );
+		const notes = [ board.note, ...board.others ];
+		const rectangles = saved.map( ( position, index ) => {
+			const note = notes[ index ];
+			return {
+				left: Math.max( 0, boardWidth - note.offsetWidth ) * position.x / 10000 + ( note.offsetWidth - note.rect.width ) / 2,
+				top: position.y + ( note.offsetHeight - note.rect.height ) / 2,
+				width: note.rect.width,
+				height: note.rect.height,
+				area: note.offsetWidth * note.offsetHeight,
+			};
+		} );
+		let hasOverlap = false;
+		for ( let i = 0; i < rectangles.length; i++ ) {
+			for ( let j = 0; j < i; j++ ) {
+				const a = rectangles[ i ];
+				const b = rectangles[ j ];
+				const width = Math.max( 0, Math.min( a.left + a.width, b.left + b.width ) - Math.max( a.left, b.left ) );
+				const height = Math.max( 0, Math.min( a.top + a.height, b.top + b.height ) - Math.max( a.top, b.top ) );
+				const overlap = width * height;
+				hasOverlap ||= overlap > 0;
+				assert.ok( overlap <= Math.min( a.area, b.area ) * 0.1, `Overlap exceeds 10% at width ${ boardWidth }` );
+			}
+		}
+		assert.ok( hasOverlap, `Packing should allow overlap at width ${ boardWidth }` );
+		const translations = notes.map( ( note ) => note.style.translate );
+		board.windowListeners.resize();
+		assert.deepEqual( notes.map( ( note ) => note.style.translate ), translations, 'Reconciliation must preserve a valid packed layout.' );
+	}
 } );
 
 test( 'dragging onto the board saves a shared position', async () => {

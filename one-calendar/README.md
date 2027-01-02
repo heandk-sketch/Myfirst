@@ -127,7 +127,9 @@ et andet sted; betingede forespørgsler forhindrer, at sådanne ændringer overs
 Gentagne begivenheder og ressourcer uden en brugbar version kan ikke redigeres eller
 slettes, og deres ejere kan heller ikke ændres. Ejeren kan være en lokal bruger,
 **Alle** eller **Ingen ejer**; den valgte farve vises på begivenheden. Begivenheder
-uden ejer vises med lyseblå farve. En tidligere tildelt ejer af en gentagen
+uden ejer vises med lyseblå farve. Ejerfarven bruges også som baggrund på
+kalenderens automatiske Notater-sedler, herunder ferienedtællingen.
+En tidligere tildelt ejer af en gentagen
 begivenhed gælder for hele serien. Ejere og farver gemmes kun i WordPress; de ændrer
 ikke begivenhederne på one.com og vises ikke i andre kalenderprogrammer.
 Hvis kalenderen udskiftes, ophører de gamle ejertildelinger med at gælde for den nye

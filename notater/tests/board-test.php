@@ -706,6 +706,17 @@ notater_test_assert( str_contains( $rendered, '&lt;Aftale&gt;' ) && str_contains
 notater_test_assert( str_contains( $rendered, 'data-event-start="1798761600"' ), 'The event timestamp must be available to the board.' );
 $live_article = substr( $rendered, strpos( $rendered, 'data-notater-id="e' . $live_key ), strpos( $rendered, '</article>', strpos( $rendered, 'data-notater-id="e' . $live_key ) ) - strpos( $rendered, 'data-notater-id="e' . $live_key ) );
 notater_test_assert( str_contains( $live_article, 'notater-note__move' ) && ! str_contains( $live_article, 'notater-note__delete' ), 'A live note must be movable but not deletable.' );
+foreach ( array( '#000000' => '#ffffff', '#ffffff' => '#000000', '#757575' => '#ffffff', '#777777' => '#000000' ) as $background => $foreground ) {
+	$notater_test_live['notes'][ $live_key ]['background_color'] = $background;
+	$rendered = ( new Notater_Board() )->render();
+	$live_article = substr( $rendered, strpos( $rendered, 'data-notater-id="e' . $live_key ), strpos( $rendered, '</article>', strpos( $rendered, 'data-notater-id="e' . $live_key ) ) - strpos( $rendered, 'data-notater-id="e' . $live_key ) );
+	notater_test_assert( str_contains( $live_article, 'background-color: ' . $background . ';' ) && str_contains( $live_article, 'data-notater-foreground="' . $foreground . '"' ) && str_contains( $live_article, '--notater-note-layer:' ), 'Calendar colours must retain the exact background, contrast and layer.' );
+}
+$notater_test_live['notes'][ $live_key ]['background_color'] = '#123456; color:red';
+$rendered = ( new Notater_Board() )->render();
+$live_article = substr( $rendered, strpos( $rendered, 'data-notater-id="e' . $live_key ), strpos( $rendered, '</article>', strpos( $rendered, 'data-notater-id="e' . $live_key ) ) - strpos( $rendered, 'data-notater-id="e' . $live_key ) );
+notater_test_assert( ! str_contains( $live_article, 'background-color:' ) && ! str_contains( $live_article, 'data-notater-foreground' ), 'Unsafe colours must not reach inline styles.' );
+unset( $notater_test_live['notes'][ $live_key ]['background_color'] );
 $move = notater_test_move_data( array( '1' => array( 2500, 100 ) ), 1 );
 $items = json_decode( $move['notater_positions'], true );
 $items[] = array( 'id' => 'e' . $live_key, 'old_x' => null, 'old_y' => null, 'x' => 5000, 'y' => 300, 'old_layer' => 0, 'layer' => 2 );

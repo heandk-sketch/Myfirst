@@ -399,7 +399,7 @@
 			finishSaving();
 		}
 
-		// Moves every note, in reading order, to the highest and then leftmost free spot.
+		// Moves notes to the highest, then leftmost spot with at most 10% overlap.
 		async function packNotes() {
 			if ( savingLayout || deletingFromBoard || draggingNotes.size ) {
 				showBusy();
@@ -408,7 +408,6 @@
 			if ( keyboardMove ) {
 				keyboardMove.cancel();
 			}
-			const gap = 16;
 			const before = new Map( positions );
 			const beforeLayers = new Map( noteLayers );
 			const ordered = Array.from( positions.keys(), noteRectangle ).sort( function ( a, b ) {
@@ -433,17 +432,26 @@
 			for ( const item of ordered ) {
 				const note = item.note;
 				const isDated = hasEventStart( note );
-				const width = note.offsetWidth;
-				const height = note.offsetHeight;
+				const width = Math.max( 0, noteList.clientWidth - note.offsetWidth );
+				// Account for rounding of offset dimensions and browser translations.
+				const leftOffset = ( note.offsetWidth - item.width ) / 2 - 1;
+				const topOffset = ( note.offsetHeight - item.height ) / 2 - 1;
+				const rectWidth = item.width + 2;
+				const rectHeight = item.height + 2;
 				const columns = [ 0 ].concat( placed.map( function ( other ) {
-					return other.right + gap;
+					const allowance = Math.min( item.area, other.area ) * 0.1;
+					const overlap = allowance / Math.min( rectHeight, other.height );
+					const left = Math.max( 0, other.left + other.width - overlap - leftOffset );
+					return width ? Math.ceil( left / width * 10000 ) * width / 10000 : left;
 				} ) ).filter( function ( x ) {
-					return x === 0 || x + width <= noteList.clientWidth;
+					return x === 0 || x <= width;
 				} ).sort( function ( a, b ) {
 					return a - b;
 				} );
 				const rows = [ 0 ].concat( placed.map( function ( other ) {
-					return other.bottom + gap;
+					const allowance = Math.min( item.area, other.area ) * 0.1;
+					const overlap = allowance / Math.min( rectWidth, other.width );
+					return Math.max( 0, Math.ceil( other.top + other.height - overlap - topOffset ) );
 				} ) ).sort( function ( a, b ) {
 					return a - b;
 				} );
@@ -454,7 +462,11 @@
 							return false;
 						}
 						return placed.every( function ( other ) {
-							return left + width + gap <= other.left || left >= other.right + gap || y + height + gap <= other.top || y >= other.bottom + gap;
+							const actualX = width * positionFromPixels( note, left, y ).x / 10000 + leftOffset;
+							const actualY = y + topOffset;
+							const overlapWidth = Math.max( 0, Math.min( actualX + rectWidth, other.left + other.width ) - Math.max( actualX, other.left ) );
+							const overlapHeight = Math.max( 0, Math.min( actualY + rectHeight, other.top + other.height ) - Math.max( actualY, other.top ) );
+							return overlapWidth * overlapHeight <= Math.min( item.area, other.area ) * 0.1;
 						} );
 					} );
 					if ( x !== undefined ) {
@@ -470,11 +482,12 @@
 					liveStatus.textContent = deleteSettings.dataset.moveNoSpace;
 					return;
 				}
-				placed.push( { left: spot.x, top: spot.y, right: spot.x + width, bottom: spot.y + height } );
+				const position = positionFromPixels( note, spot.x, spot.y );
+				placed.push( { left: width * position.x / 10000 + leftOffset, top: spot.y + topOffset, width: rectWidth, height: rectHeight, area: item.area } );
 				if ( isDated ) {
 					lastDatedSpot = spot;
 				}
-				positions.set( note, positionFromPixels( note, spot.x, spot.y ) );
+				positions.set( note, position );
 			}
 			savingLayout = true;
 			packButton.disabled = true;
@@ -951,6 +964,9 @@
 					frontAuthor.textContent = author.textContent;
 					front.style.backgroundColor = window.getComputedStyle( note ).backgroundColor;
 					back.style.backgroundColor = front.style.backgroundColor;
+					const foreground = note.dataset.notaterForeground || '';
+					dialog.style.setProperty( '--notater-dialog-foreground', foreground );
+					back.style.backgroundImage = foreground ? 'none' : '';
 					dialog.showModal();
 					placeDialog( note );
 					opening = false;

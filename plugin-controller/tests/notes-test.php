@@ -33,7 +33,7 @@ $pc_notes_access = array( 'calendar' );
 $calls = 0;
 pc_notes_assert( PC_Plugin_Controller_Notes::register( 'calendar', 'Kalender', static function () use ( &$calls ): array {
 	++$calls;
-	return array( array( 'id' => 'event-1', 'title' => 'Aftale', 'content' => 'Indhold', 'event_start' => 1798761600 ) );
+	return array( array( 'id' => 'event-1', 'title' => 'Aftale', 'content' => 'Indhold', 'event_start' => 1798761600, 'background_color' => '#A1b2C3' ) );
 } ), 'Provider should register.' );
 pc_notes_assert( ! PC_Plugin_Controller_Notes::register( 'calendar', 'Duplicate', static fn(): array => array() ), 'Duplicate providers must be rejected.' );
 pc_notes_assert( PC_Plugin_Controller_Notes::register( 'other', 'Other', static fn(): array => array( array( 'id' => 'event-1', 'title' => 'Other', 'content' => '' ) ) ), 'Other provider should register.' );
@@ -41,6 +41,7 @@ $result = PC_Plugin_Controller_Notes::get_notes();
 $key = hash( 'sha256', "calendar\0event-1" );
 pc_notes_assert( 1 === $calls && 1 === count( $result['notes'] ) && 'Aftale' === $result['notes'][ $key ]['title'], 'Only authorized providers may return notes.' );
 pc_notes_assert( 1798761600 === $result['notes'][ $key ]['event_start'], 'Event timestamps must pass through the controller.' );
+pc_notes_assert( '#a1b2c3' === $result['notes'][ $key ]['background_color'], 'Valid background colours must pass through the controller.' );
 $pc_notes_user = 0;
 pc_notes_assert( array() === PC_Plugin_Controller_Notes::get_notes()['notes'] && 1 === $calls, 'No provider may run without local authentication.' );
 $pc_notes_user = 1;
@@ -55,4 +56,10 @@ PC_Plugin_Controller_Notes::register( 'invalid-date', 'Invalid date', static fn(
 $pc_notes_access[] = 'invalid-date';
 $result = PC_Plugin_Controller_Notes::get_notes();
 pc_notes_assert( in_array( 'Notater fra Invalid date kunne ikke hentes.', $result['errors'], true ), 'Invalid event timestamps must be reported.' );
+PC_Plugin_Controller_Notes::register( 'invalid-color', 'Invalid color', static fn(): array => array( array( 'id' => 'event', 'title' => 'Event', 'content' => '', 'background_color' => $GLOBALS['pc_notes_color'] ) ) );
+$pc_notes_access[] = 'invalid-color';
+foreach ( array( '#abc', '#123456; color:red', "#123456\n", 123456 ) as $pc_notes_color ) {
+	$result = PC_Plugin_Controller_Notes::get_notes();
+	pc_notes_assert( in_array( 'Notater fra Invalid color kunne ikke hentes.', $result['errors'], true ) && ! isset( $result['notes'][ hash( 'sha256', "invalid-color\0event" ) ] ), 'Invalid background colours must be rejected and reported.' );
+}
 echo "Plugin Controller notes tests passed.\n";

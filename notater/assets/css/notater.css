@@ -78,8 +78,9 @@
 
 .notater-compose summary {
 	box-sizing: border-box;
-	font-size: 0.9rem;
+	font-size: 0.875rem;
 	padding: 0.65rem 0.75rem;
+	transition: background-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
 }
 
 .notater-compose summary::marker {
@@ -199,10 +200,11 @@
 	color: #263d3d;
 	cursor: pointer;
 	display: block;
-	font: 0.9rem system-ui, sans-serif;
+	font: 0.875rem system-ui, sans-serif;
 	margin: 0 0 0 auto;
 	min-height: 2.75rem;
 	padding: 0.5rem 0.75rem;
+	transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
 }
 
 .notater-move-announcement {
@@ -309,11 +311,11 @@
 
 .notater-surface {
 	background:
-		linear-gradient(110deg, rgb(255 255 255 / 55%), transparent 35%, rgb(91 117 115 / 8%) 70%, rgb(255 255 255 / 30%)),
-		repeating-linear-gradient(0deg, #dce5e1 0, #e1e9e5 2px, #dce5e1 4px);
-	border: 1px solid #b1c2bc;
+		radial-gradient(circle, rgb(77 118 108 / 16%) 1px, transparent 1.5px) 0 0 / 1.25rem 1.25rem,
+		linear-gradient(145deg, #edf5f2, #dcebe6);
+	border: 1px solid #c1d5cd;
 	border-radius: 1.2rem;
-	box-shadow: inset 0 1px 5px rgb(255 255 255 / 80%), 0 12px 30px rgb(38 61 61 / 16%);
+	box-shadow: inset 0 1px 0 rgb(255 255 255 / 90%), 0 12px 30px rgb(38 61 61 / 12%);
 	isolation: isolate;
 	min-height: 23rem;
 	padding: clamp(1.25rem, 4vw, 3rem);
@@ -330,9 +332,12 @@
 }
 
 .notater-note {
-	background: #fff1ae;
+	--notater-accent: #a56d13;
+	background: #fff6d8;
+	border: 1px solid rgb(38 61 61 / 10%);
+	border-radius: 0.85rem;
 	box-sizing: border-box;
-	box-shadow: 2px 6px 12px rgb(36 52 46 / 22%);
+	box-shadow: 0 5px 14px rgb(36 52 46 / 15%), 0 1px 2px rgb(36 52 46 / 8%);
 	display: flex;
 	flex: 0 1 auto;
 	flex-direction: column;
@@ -343,34 +348,66 @@
 	padding: 2.4rem 1.15rem 1rem;
 	position: relative;
 	transform: rotate(-1.5deg);
-	transition: translate 180ms ease, box-shadow 180ms ease;
+	transition: translate 180ms ease, box-shadow 220ms ease;
 	width: max-content;
 	z-index: var(--notater-note-layer, 0);
 }
 
+.notater-note::before {
+	animation: notater-accent-arrive 360ms ease-out both;
+	background: var(--notater-accent);
+	border-radius: 0.25rem;
+	content: '';
+	height: 1.6rem;
+	left: 0;
+	opacity: 0.7;
+	pointer-events: none;
+	position: absolute;
+	top: 2.4rem;
+	width: 0.2rem;
+}
+
+@keyframes notater-accent-arrive {
+	from {
+		opacity: 0;
+		transform: scaleY(0.35);
+	}
+
+	to {
+		opacity: 0.7;
+		transform: scaleY(1);
+	}
+}
+
 .notater-note:nth-child(4n + 2) {
-	background: #f5cbc2;
+	--notater-accent: #a4544a;
+	background: #fde9e5;
 	transform: rotate(1.7deg);
 }
 
 .notater-note:nth-child(4n + 3) {
-	background: #d3e7d0;
+	--notater-accent: #39765a;
+	background: #e4f2e7;
 	transform: rotate(-0.7deg);
 }
 
 .notater-note:nth-child(4n) {
-	background: #d5e5ee;
+	--notater-accent: #496d9c;
+	background: #e5effa;
 	transform: rotate(1deg);
 }
 
 .notater-magnet {
-	background: radial-gradient(circle at 35% 30%, #ffb79f, #c65340 70%);
+	background: radial-gradient(circle at 32% 26%, #fffcf8 0 8%, #ffbc9b 13%, #d56450 65%, #a44135 100%);
+	border: 1px solid rgb(125 52 43 / 25%);
 	border-radius: 50%;
-	box-shadow: 1px 3px 4px rgb(32 40 35 / 35%);
+	box-shadow: 0 2px 5px rgb(32 40 35 / 28%);
+	box-sizing: border-box;
 	height: 1.2rem;
 	left: calc(50% - 0.6rem);
 	position: absolute;
 	top: 0.65rem;
+	transition: box-shadow 220ms ease, transform 220ms ease;
 	width: 1.2rem;
 }
 
@@ -407,6 +444,13 @@
 	/* Keep author names from determining the note's width. */
 	min-width: 100%;
 	width: 0;
+}
+
+.notater-note[data-notater-foreground],
+.notater-note[data-notater-foreground] .notater-note__title,
+.notater-note[data-notater-foreground] .notater-note__content,
+.notater-note[data-notater-foreground] .notater-note__author {
+	color: var(--notater-note-foreground);
 }
 
 .notater-note__open:not([hidden]) {
@@ -504,15 +548,22 @@
 	margin-top: 2rem;
 	min-height: 4.5rem;
 	padding: 0.5rem 1rem;
+	transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
 }
 
 .notater-trash span:first-child {
 	font-size: 2rem;
+	transition: transform 180ms ease;
 }
 
 .notater-trash--target {
 	background: #f5cbc2 !important;
 	border-color: #9c3d2c !important;
+	box-shadow: 0 0 0 4px rgb(156 61 44 / 12%);
+}
+
+.notater-trash--target span:first-child {
+	transform: rotate(-8deg) scale(1.1);
 }
 
 .notater-note:has(.notater-note__open:focus-visible) {
@@ -521,9 +572,28 @@
 }
 
 @media (hover: hover) {
-	.notater-note:has(.notater-note__open:hover) {
-		box-shadow: 4px 12px 18px rgb(36 52 46 / 25%);
-		translate: 0 -4px;
+	.notater-compose summary:hover,
+	.notater-pack:not([hidden]):hover {
+		box-shadow: 0 4px 12px rgb(38 61 61 / 16%);
+		transform: translateY(-2px);
+	}
+
+	.notater-compose summary:hover {
+		background: #244b43;
+	}
+
+	.notater-pack:not([hidden]):hover {
+		background: #f0f7f3;
+		border-color: #668d7f;
+	}
+
+	.notater-note:where(:not(.notater-note--dragging):not(.notater-note--deleting):not(.notater-note--lifted)):has(.notater-note__open:hover) {
+		box-shadow: 0 10px 24px rgb(36 52 46 / 22%), 0 2px 5px rgb(36 52 46 / 10%);
+	}
+
+	.notater-note:where(:not(.notater-note--dragging):not(.notater-note--deleting):not(.notater-note--lifted)):has(.notater-note__open:hover) .notater-magnet {
+		box-shadow: 0 3px 7px rgb(32 40 35 / 35%);
+		transform: scale(1.12);
 	}
 }
 
@@ -569,6 +639,8 @@
 	-webkit-backface-visibility: hidden;
 	backface-visibility: hidden;
 	background: #fff1ae;
+	border: 1px solid rgb(38 61 61 / 12%);
+	border-radius: 1rem;
 	box-shadow: 0 20px 60px rgb(19 36 31 / 35%);
 	box-sizing: border-box;
 	display: flex;
@@ -584,7 +656,7 @@
 }
 
 .notater-dialog__back {
-	background-image: repeating-linear-gradient(transparent 0, transparent 2.35rem, rgb(71 90 81 / 8%) 2.4rem);
+	background-image: radial-gradient(circle at top right, rgb(255 255 255 / 65%), transparent 16rem);
 	max-height: inherit;
 	overflow-y: auto;
 	position: relative;
@@ -592,6 +664,7 @@
 }
 
 .notater-dialog__content {
+	color: var(--notater-dialog-foreground, #303e39);
 	font-size: 1.2rem;
 	line-height: 1.6;
 	margin: 0 0 2rem;
@@ -599,11 +672,12 @@
 }
 
 .notater-dialog__title {
+	color: var(--notater-dialog-foreground, #303e39);
 	font-size: 1.4rem;
 }
 
 .notater-dialog__author {
-	color: #53665b;
+	color: var(--notater-dialog-foreground, #53665b);
 	font-size: 0.9rem;
 	margin: auto 0 0;
 }
@@ -635,6 +709,22 @@
 	text-align: center;
 }
 
+.notater-empty:not([role="alert"])::before {
+	background:
+		linear-gradient(#89ad9f, #89ad9f) 0.7rem 0.85rem / 1.9rem 2px no-repeat,
+		linear-gradient(#b3cbc0, #b3cbc0) 0.7rem 1.35rem / 1.45rem 2px no-repeat,
+		#f8fcfa;
+	border: 1px solid #aac7b9;
+	border-radius: 0.5rem;
+	box-shadow: 0 4px 10px rgb(38 61 61 / 10%);
+	content: '';
+	display: block;
+	height: 2.8rem;
+	margin: 0 auto 0.8rem;
+	transform: rotate(-4deg);
+	width: 3.3rem;
+}
+
 .notater-board :focus-visible {
 	outline: 3px solid #bc6537;
 	outline-offset: 3px;
@@ -648,11 +738,23 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.notater-note {
+	.notater-compose summary,
+	.notater-pack:not([hidden]),
+	.notater-note,
+	.notater-magnet,
+	.notater-trash:not([hidden]),
+	.notater-trash span:first-child {
 		transition: none;
 	}
 
-	.notater-note:has(.notater-note__open:hover) {
-		translate: none;
+	.notater-note::before {
+		animation: none;
+	}
+
+	.notater-compose summary:hover,
+	.notater-pack:not([hidden]):hover,
+	.notater-note:has(.notater-note__open:hover) .notater-magnet,
+	.notater-trash--target span:first-child {
+		transform: none;
 	}
 }

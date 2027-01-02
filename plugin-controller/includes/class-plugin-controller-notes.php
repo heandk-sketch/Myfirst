@@ -57,7 +57,7 @@ class PC_Plugin_Controller_Notes {
 	}
 
 	/**
-	 * @return array{notes: array<string, array{title: string, content: string, source: string, event_start?: int}>, errors: array<int, string>}
+	 * @return array{notes: array<string, array{title: string, content: string, source: string, event_start?: int, background_color?: string}>, errors: array<int, string>}
 	 */
 	public static function get_notes(): array {
 		$result = array( 'notes' => array(), 'errors' => array() );
@@ -90,6 +90,10 @@ class PC_Plugin_Controller_Notes {
 						$prepared = false;
 						break;
 					}
+					if ( array_key_exists( 'background_color', $note ) && ( ! is_string( $note['background_color'] ) || ! preg_match( '/^#[0-9a-f]{6}$/iD', $note['background_color'] ) ) ) {
+						$prepared = false;
+						break;
+					}
 					$key = hash( 'sha256', $slug . "\0" . $note['id'] );
 					if ( isset( $prepared[ $key ] ) ) {
 						$prepared = false;
@@ -102,6 +106,9 @@ class PC_Plugin_Controller_Notes {
 					);
 					if ( array_key_exists( 'event_start', $note ) ) {
 						$prepared[ $key ]['event_start'] = $note['event_start'];
+					}
+					if ( array_key_exists( 'background_color', $note ) ) {
+						$prepared[ $key ]['background_color'] = strtolower( $note['background_color'] );
 					}
 				}
 			} else {

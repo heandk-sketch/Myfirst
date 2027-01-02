@@ -24,7 +24,8 @@ Alle, der har adgang til Notater, kan se og oprette de samme tekstsedler.
    Den flyttede seddel ligger øverst, også efter genindlæsning.
    Placeringen tilpasses skærmens bredde, så overlap også begrænses på mobil.
    **Ryk sedlerne sammen** flytter alle sedler op til de øverste ledige
-   pladser og sorterer kalenderbegivenheder efter starttidspunkt.
+   pladser med højst 10 % overlap mellem sedlerne og sorterer
+   kalenderbegivenheder efter starttidspunkt.
    De nye placeringer gemmes fælles, ligesom ved manuel flytning.
 7. Træk hvor som helst på sedlen til skraldespanden for at slette den uden bekræftelse.
    Sedlen krølles sammen og bevæger sig ind i skraldespanden, når sletningen
@@ -37,6 +38,8 @@ Formularen åbnes i en popup, som bevæger sig ned på tavlen, når notatet er g
 Uden JavaScript vises formularen på siden, og sedlen vises efter genindlæsning.
 Kun overskriften vises på tavlen; sedlens størrelse tilpasser sig overskriften.
 Indholdet vises, når sedlen åbnes. En seddel uden indhold kan ikke åbnes.
+Tavlen bruger et diskret mønster og farvede sedler; små animationer giver
+visuel feedback ved åbning, flytning og sletning.
 Magneten løftes først væk, og derefter vokser og vender sedlen sig, så
 indholdet på bagsiden vises. Når notatet lukkes, vendes sedlen tilbage, og
 magneten sættes på igen. Hvis enheden er indstillet til reduceret
@@ -66,6 +69,10 @@ Plugin Controller 1.2.0 og One Calendar 0.9.18. Afsluttede
 begivenheder forsvinder; gentagne begivenheder vises enkeltvis. Sedlerne
 hentes på ny, når tavlen åbnes, og viser startdatoen forrest i overskriften
 (fx `27/1 - Aftale`). Sedlen viser også start, slut og eventuelt sted.
+Sedlens baggrund følger begivenhedens ejerfarve i One Calendar; uden en
+tilgængelig ejer bruges kalenderens lyseblå standardfarve. Ferienedtællingen
+bruger også farven fra den tilhørende begivenhed. Det kræver One Calendar
+0.9.20 og Plugin Controller 1.2.2.
 De vises kun for brugere med adgang til både Notater og den valgte kalenderkonto.
 Hvis kalenderen ikke kan hentes, vises en fejl i stedet for et tomt overblik.
 

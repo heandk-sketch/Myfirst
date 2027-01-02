@@ -29,7 +29,8 @@ class TestAnimation {
 
 class TestElement {
 	constructor() {
-		this.style = {};
+		this.style = { setProperty( name, value ) { this[ name ] = value; } };
+		this.dataset = {};
 		this.children = {};
 		this.listeners = {};
 		this.animations = [];
@@ -118,8 +119,23 @@ function createBoard( reducedMotion ) {
 	};
 	const script = fs.readFileSync( path.join( __dirname, '..', 'assets', 'js', 'notater.js' ), 'utf8' );
 	vm.runInNewContext( script, { document, window } );
-	return { button, closeButton, dialog, magnet, paper };
+	return { note, button, closeButton, dialog, front, back, magnet, paper };
 }
+
+test( 'calendar foreground and background follow the note and reset for other notes', () => {
+	const { note, button, closeButton, dialog, front, back } = createBoard( true );
+	note.dataset.notaterForeground = '#ffffff';
+	button.listeners.click();
+	assert.equal( front.style.backgroundColor, 'yellow' );
+	assert.equal( back.style.backgroundColor, 'yellow' );
+	assert.equal( dialog.style[ '--notater-dialog-foreground' ], '#ffffff' );
+	assert.equal( back.style.backgroundImage, 'none' );
+	closeButton.listeners.click();
+	delete note.dataset.notaterForeground;
+	button.listeners.click();
+	assert.equal( dialog.style[ '--notater-dialog-foreground' ], '' );
+	assert.equal( back.style.backgroundImage, '' );
+} );
 
 test( 'magnet is removed before the note turns and returns after it turns back', async () => {
 	const { button, closeButton, dialog, magnet, paper } = createBoard( false );
