@@ -93,7 +93,26 @@ class Notater_Board {
 		if ( self::DB_VERSION !== get_option( 'notater_db_version' ) && ! self::install() ) {
 			add_action( 'admin_notices', array( $this, 'database_notice' ) );
 		}
-		pc_register_access_plugin( self::ACCESS_KEY, __( 'Notater', 'notater' ), 'notater_board', array(), NOTATER_PLUGIN_FILE );
+		$icons = array(
+			'192' => NOTATER_PLUGIN_URL . 'assets/images/icon-192.png',
+			'512' => NOTATER_PLUGIN_URL . 'assets/images/icon-512.png',
+		);
+		pc_register_access_plugin( self::ACCESS_KEY, __( 'Notater', 'notater' ), 'notater_board', $icons, NOTATER_PLUGIN_FILE );
+		if ( ! function_exists( 'pc_register_pwa' ) || ! pc_register_pwa(
+			array(
+				'slug'             => self::ACCESS_KEY,
+				'name'             => __( 'Notater', 'notater' ),
+				'short_name'       => __( 'Notater', 'notater' ),
+				'description'      => __( 'En fælles opslagstavle til lokale Plugin Controller-brugere.', 'notater' ),
+				'shortcode'        => 'notater_board',
+				'theme_color'      => '#315e55',
+				'background_color' => '#edf5f2',
+				'icon_192'         => $icons['192'],
+				'icon_512'         => $icons['512'],
+			)
+		) ) {
+			add_action( 'admin_notices', array( $this, 'pwa_notice' ) );
+		}
 		if ( function_exists( 'pc_register_app_menu' ) ) {
 			$this->menu_registered = pc_register_app_menu( self::ACCESS_KEY, array( $this, 'get_menu_links' ), '☰', __( 'Notatmenu', 'notater' ) );
 		}
@@ -609,6 +628,12 @@ class Notater_Board {
 		$result = wp_clear_scheduled_hook( 'notater_cleanup_expired', array(), true );
 		if ( is_wp_error( $result ) ) {
 			error_log( 'Notater: Kunne ikke fjerne planlagt oprydning i skraldespanden.' );
+		}
+	}
+
+	public function pwa_notice(): void {
+		if ( current_user_can( 'manage_options' ) ) {
+			echo '<div class="notice notice-error"><p>' . esc_html__( 'Notater kunne ikke aktivere app-installation. Kontrollér eller opdatér Plugin Controller.', 'notater' ) . '</p></div>';
 		}
 	}
 

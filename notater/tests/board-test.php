@@ -294,9 +294,16 @@ function wp_safe_remote_request( string $url, array $args ): array {
 }
 function wp_remote_retrieve_response_code( array $response ): int { return $response['status']; }
 function wp_remote_retrieve_body( array $response ): string { return $response['body']; }
-function add_action( string $name, mixed $callback ): void { $GLOBALS['notater_test_hooks'][] = $name; }
+function add_action( string $name, mixed $callback ): void {
+	$GLOBALS['notater_test_hooks'][] = $name;
+	$GLOBALS['notater_test_callbacks'][ $name ][] = $callback;
+}
 function add_shortcode( string $name, mixed $callback ): void {}
-function pc_register_access_plugin( mixed ...$args ): bool { return true; }
+function pc_register_access_plugin( mixed ...$args ): bool { $GLOBALS['notater_test_access_registration'] = $args; return true; }
+function pc_register_pwa( array $args ): bool {
+	$GLOBALS['notater_test_pwa'] = $args;
+	return empty( $GLOBALS['notater_test_pwa_failure'] );
+}
 function pc_register_app_menu( string $slug, callable $callback, string $icon, string $label ): bool {
 	$GLOBALS['notater_test_menu'] = array( 'slug' => $slug, 'callback' => $callback );
 	return true;
@@ -469,6 +476,17 @@ $wpdb->fail_upgrade = false;
 ( new Notater_Board() )->init();
 notater_test_assert( '7' === get_option( 'notater_db_version' ) && 'En gammel seddel' === $wpdb->notes[0]['content'] && 0 === $wpdb->notes[0]['is_locked'] && null === $wpdb->notes[0]['deleted_at'] && null === $wpdb->notes[0]['position_x'] && null === $wpdb->notes[0]['position_y'] && 0 === $wpdb->notes[0]['layer_order'], 'The schema upgrade must preserve existing notes without changing their order.' );
 notater_test_assert( 'notater' === $notater_test_menu['slug'] && is_callable( $notater_test_menu['callback'] ), 'Notater must register its shared app menu.' );
+notater_test_assert( 'notater' === $notater_test_pwa['slug'] && 'notater_board' === $notater_test_pwa['shortcode'], 'The installable app must use the Notater access key and board shortcode.' );
+foreach ( array( 192, 512 ) as $size ) {
+	$icon = dirname( __DIR__ ) . DIRECTORY_SEPARATOR . 'assets' . DIRECTORY_SEPARATOR . 'images' . DIRECTORY_SEPARATOR . 'icon-' . $size . '.png';
+	$dimensions = getimagesize( $icon );
+	notater_test_assert( is_array( $dimensions ) && $size === $dimensions[0] && $size === $dimensions[1] && IMAGETYPE_PNG === $dimensions[2], 'Each app icon must be a PNG in the registered size.' );
+	notater_test_assert( NOTATER_PLUGIN_URL . 'assets/images/icon-' . $size . '.png' === $notater_test_pwa[ 'icon_' . $size ] && $notater_test_pwa[ 'icon_' . $size ] === $notater_test_access_registration[3][ (string) $size ], 'The app and launcher must use the same icon.' );
+}
+$notater_test_pwa_failure = true;
+( new Notater_Board() )->init();
+$notater_test_pwa_failure = false;
+notater_test_assert( (bool) array_filter( $notater_test_callbacks['admin_notices'], static fn( $callback ): bool => is_array( $callback ) && 'pwa_notice' === $callback[1] ), 'A failed PWA registration must report an administrator notice.' );
 notater_test_assert( in_array( 'wp_ajax_notater_create', $notater_test_hooks, true ) && in_array( 'wp_ajax_nopriv_notater_create', $notater_test_hooks, true ), 'Local users must be able to submit whether or not they are logged in to WordPress.' );
 $legacy = ( new Notater_Board() )->render();
 notater_test_assert( str_contains( $legacy, '>Ældre notat</h3>' ) && str_contains( $legacy, '>En gammel seddel</p>' ), 'Legacy content must remain available under a generic title.' );

@@ -28,11 +28,23 @@ Alle, der har adgang til Notater, kan se og oprette de samme tekstsedler.
    kalenderbegivenheder efter starttidspunkt.
    De nye placeringer gemmes fælles, ligesom ved manuel flytning.
 7. Træk hvor som helst på sedlen til skraldespanden for at slette den uden bekræftelse.
+
    Sedlen krølles sammen og bevæger sig ind i skraldespanden, når sletningen
    er gennemført. Med tastatur bruges Tab til at vælge **Flyt til skraldespanden**
    på sedlen og derefter skraldespanden; Escape annullerer.
 8. Tryk på skraldespanden for at se og gendanne slettede notater. De kan
    gendannes i 14 dage fra sletningen og fjernes derefter permanent.
+
+## Installér på Android
+
+Åbn Notater fra Plugin Controllers app-launcher i Chrome på telefonen. Vælg
+**Installér app** eller **Føj til startskærm** i Chromes menu, og bekræft.
+Notater får sit eget ikon og åbner som en app. Telefonen skal kunne nå
+WordPress-webstedet via HTTPS; en lokal adresse, der kun virker på computeren,
+kan ikke bruges på telefonen. Appen kræver forbindelse for at læse og gemme
+notater. Med pæne permalinks får Notater sit eget app-scope.
+
+## Tavlen
 
 Formularen åbnes i en popup, som bevæger sig ned på tavlen, når notatet er gemt.
 Uden JavaScript vises formularen på siden, og sedlen vises efter genindlæsning.
