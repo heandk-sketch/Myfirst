@@ -302,9 +302,16 @@ cm_test_assert( array(
 	$today->modify( '+2 days' )->format( 'j/n' ) . ' - Repeat',
 ) === array_column( $live, 'title' ) && 4 === count( array_unique( array_column( $live, 'id' ) ) ), 'Ongoing, all-day and recurring notes must show each occurrence start date.' );
 cm_test_assert( array( '#c6def9', '#c6def9', '#128855', '#128855' ) === array_column( $live, 'background_color' ), 'Each recurring occurrence must use its series owner colour.' );
+$overview = "Kalendernotater:\n- " . implode( "\n- ", array_column( $live, 'title' ) );
+foreach ( $live as $note ) {
+	cm_test_assert( str_contains( $note['content'], 'Start:' ) && str_contains( $note['content'], 'Slut:' ) && str_ends_with( $note['content'], $overview ), 'Every calendar note must preserve its details and list exactly the displayed headings.' );
+}
+cm_test_assert( ! str_contains( $overview, 'Outside' ) && ! str_contains( $overview, 'Past' ), 'Events outside the selected period or already ended must not appear in the overview.' );
 unset( $cm_test_options[ $repeat_owner_key ] );
 $cm_test_period = '2w';
-cm_test_assert( in_array( $today->modify( '+7 days' )->format( 'j/n' ) . ' - Outside', array_column( $calendar->live_notes(), 'title' ), true ), 'A longer chosen period must include later events.' );
+$extended_live = $calendar->live_notes();
+cm_test_assert( in_array( $today->modify( '+7 days' )->format( 'j/n' ) . ' - Outside', array_column( $extended_live, 'title' ), true ), 'A longer chosen period must include later events.' );
+cm_test_assert( str_ends_with( $extended_live[0]['content'], "Kalendernotater:\n- " . implode( "\n- ", array_column( $extended_live, 'title' ) ) ), 'The overview must follow the selected calendar period.' );
 $cm_test_period = '';
 $cm_test_xml = $original_xml;
 
@@ -319,6 +326,10 @@ $cm_test_options[ $holiday_owner_key ] = 'user-1';
 $live = $calendar->live_notes();
 cm_test_assert( $holiday_start->format( 'j/n' ) . ' - 12 dage til Vinterferie' === $live[ count( $live ) - 1 ]['title'], 'Subscribers must see a countdown to the next holiday that has not started.' );
 cm_test_assert( '#b12233' === $live[ count( $live ) - 1 ]['background_color'], 'The holiday countdown must use the selected holiday owner colour.' );
+$overview = "Kalendernotater:\n- " . implode( "\n- ", array_column( $live, 'title' ) );
+foreach ( $live as $note ) {
+	cm_test_assert( str_contains( $note['content'], 'Start:' ) && str_ends_with( $note['content'], $overview ), 'Each calendar note, including the holiday countdown, must list all displayed calendar headings.' );
+}
 unset( $cm_test_options[ $holiday_owner_key ] );
 $cm_test_subscribed = false;
 cm_test_assert( ! str_contains( implode( ' ', array_column( $calendar->live_notes(), 'title' ) ), 'dage til' ), 'The countdown must require a subscription.' );

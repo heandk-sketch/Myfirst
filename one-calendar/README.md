@@ -44,7 +44,9 @@ Med Plugin Controller 1.0.9 og Notater aktive vises kommende kalenderbegivenhede
 automatisk som individuelle sedler for brugere med adgang til begge apps og den
 valgte kalenderkonto. Tavlen viser de næste syv kalenderdage inklusive i dag.
 Sedlerne følger kalenderen, kan flyttes fælles og forsvinder, når begivenheden
-er afsluttet. Se Notaters vejledning for detaljer om placeringer og caching.
+er afsluttet. Hvert kalendernotat indeholder også en oversigt over alle viste
+kalendernotaters overskrifter. Se Notaters vejledning for detaljer om
+placeringer og caching.
 
 ## Installér på Android
 

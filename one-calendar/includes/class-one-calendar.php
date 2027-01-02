@@ -158,6 +158,14 @@ Slut: %2$s', 'controller-calendar' ),
 					$notes[] = $countdown;
 				}
 			}
+			$headings = array_column( $notes, 'title' );
+			if ( $headings ) {
+				$overview = "\n\n" . __( 'Kalendernotater:', 'controller-calendar' ) . "\n- " . implode( "\n- ", $headings );
+				foreach ( $notes as &$note ) {
+					$note['content'] .= $overview;
+				}
+				unset( $note );
+			}
 			return $notes;
 		} catch ( Throwable $exception ) {
 			error_log( 'Controller Calendar: calendar notes access failed.' );

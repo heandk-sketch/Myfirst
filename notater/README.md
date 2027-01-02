@@ -81,6 +81,9 @@ Plugin Controller 1.2.0 og One Calendar 0.9.18. Afsluttede
 begivenheder forsvinder; gentagne begivenheder vises enkeltvis. Sedlerne
 hentes på ny, når tavlen åbnes, og viser startdatoen forrest i overskriften
 (fx `27/1 - Aftale`). Sedlen viser også start, slut og eventuelt sted.
+Indholdet i hvert kalendernotat indeholder desuden overskrifterne på alle de
+viste kalendernotater, inklusive en eventuel ferienedtælling. Det kræver One
+Calendar 0.9.21.
 Sedlens baggrund følger begivenhedens ejerfarve i One Calendar; uden en
 tilgængelig ejer bruges kalenderens lyseblå standardfarve. Ferienedtællingen
 bruger også farven fra den tilhørende begivenhed. Det kræver One Calendar
